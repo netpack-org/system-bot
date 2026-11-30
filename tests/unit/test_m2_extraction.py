@@ -20,6 +20,7 @@ from enquiry_agent.extraction import (
 )
 from enquiry_agent.extraction.gemini_client import (
     GeminiExtractionPayload,
+    GeminiExtractor,
     ProvenanceEntry,
     payload_to_draft,
 )
@@ -216,3 +217,29 @@ def test_low_confidence_and_unreadable_payload_handling() -> None:
     )
     with pytest.raises(ExtractionError, match="blurry"):
         payload_to_draft(unreadable_payload)
+
+
+def test_gemini_extractor_falls_back_on_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("enquiry_agent.extraction.gemini_client.time.sleep", lambda _: None)
+    extractor = GeminiExtractor(
+        api_key="fake-key",
+        model="gemini-4-hydrogen",
+        fallback_models=["gemini-3.8-flash", "gemini-2.5-flash"],
+    )
+    called_models: list[str] = []
+
+    class FakeResponse:
+        text = GeminiExtractionPayload(
+            sender={"customer_name": "DANFE LOGISTICS"}
+        ).model_dump_json()
+
+    def fake_call(model_name: str, contents: list) -> FakeResponse:
+        called_models.append(model_name)
+        if model_name == "gemini-4-hydrogen":
+            raise RuntimeError("503 UNAVAILABLE: high demand")
+        return FakeResponse()
+
+    monkeypatch.setattr(extractor, "_call_model", fake_call)
+    draft = extractor.extract([], operator_text="Create enquiry for DANFE LOGISTICS")
+    assert draft.sender.customer_name == "DANFE LOGISTICS"
+    assert called_models == ["gemini-4-hydrogen", "gemini-4-hydrogen", "gemini-3.8-flash"]

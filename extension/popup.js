@@ -1,7 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
-  let config = { apiUrl: "http://127.0.0.1:8000", apiToken: "" };
+  let config = { apiUrl: "https://system-bot-iota.vercel.app", apiToken: "" };
   let state = {
     id: "",
     status: "CREATED",
@@ -253,19 +253,26 @@
     try {
       const h = await apiFetch("/api/health");
       $("apiStatus").textContent = `${h.gemini_model} ✓`;
+      return h;
     } catch (err) {
       $("apiStatus").textContent = "API unreachable";
+      return null;
     }
   }
 
   // Event listeners
   $("settingsBtn").addEventListener("click", () => $("settingsPanel").classList.toggle("hidden"));
   $("saveSettingsBtn").addEventListener("click", async () => {
-    config.apiUrl = $("apiUrlInput").value.trim();
+    config.apiUrl = $("apiUrlInput").value.trim().replace(/\/+$/, "");
     config.apiToken = $("apiTokenInput").value.trim();
     await chrome.storage.local.set({ config });
-    await testHealth();
-    $("settingsPanel").classList.add("hidden");
+    const h = await testHealth();
+    if (h) {
+      $("settingsPanel").classList.add("hidden");
+      showAlert(`Settings saved! Connected to ${h.gemini_model}.`, "ok");
+    } else {
+      showAlert("Saved, but API URL could not be reached.");
+    }
   });
 
   $("popOutBtn").addEventListener("click", () => {

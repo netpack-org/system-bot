@@ -86,7 +86,12 @@ def create_vercel_app(
     def get_extractor() -> LLMExtractor:
         if extractor is not None:
             return extractor
-        return GeminiExtractor(api_key=cfg.gemini_api_key, model=cfg.gemini_model)
+        fallbacks = [m.strip() for m in cfg.gemini_fallback_models.split(",") if m.strip()]
+        return GeminiExtractor(
+            api_key=cfg.gemini_api_key,
+            model=cfg.gemini_model,
+            fallback_models=fallbacks,
+        )
 
     @app.get("/")
     @app.get("/health")

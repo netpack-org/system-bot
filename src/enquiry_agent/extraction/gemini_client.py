@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any, Protocol
 
 from google import genai
@@ -148,13 +149,44 @@ def payload_to_draft(payload: GeminiExtractionPayload) -> DraftEnquiry:
 class GeminiExtractor:
     """Google Gemini API extractor using google-genai structured output."""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash") -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gemini-3.8-flash",
+        fallback_models: list[str] | None = None,
+    ) -> None:
         if not api_key or api_key == "your-gemini-api-key-here":
             raise ExtractionError(
                 "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in your .env file."
             )
         self.client = genai.Client(api_key=api_key)
         self.model = model
+        self.fallback_models = fallback_models or []
+
+    def _candidate_models(self) -> list[str]:
+        seen: list[str] = []
+        for m in [self.model, *self.fallback_models]:
+            clean = m.strip()
+            if clean and clean not in seen:
+                seen.append(clean)
+        return seen
+
+    @staticmethod
+    def _is_transient_error(exc: Exception) -> bool:
+        msg = str(exc).upper()
+        return any(tok in msg for tok in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "OVERLOADED"))
+
+    def _call_model(self, model_name: str, contents: list[Any]) -> Any:
+        return self.client.models.generate_content(
+            model=model_name,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=EXTRACTION_SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                response_schema=GeminiExtractionPayload,
+                temperature=0.0,
+            ),
+        )
 
     def extract(
         self,
@@ -180,16 +212,26 @@ class GeminiExtractor:
         if not contents:
             raise ExtractionError("No readable files or text provided for extraction.")
 
-        response = self.client.models.generate_content(
-            model=self.model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=EXTRACTION_SYSTEM_PROMPT,
-                response_mime_type="application/json",
-                response_schema=GeminiExtractionPayload,
-                temperature=0.0,
-            ),
-        )
+        response = None
+        last_exc: Exception | None = None
+        for model_name in self._candidate_models():
+            for attempt in range(2):
+                try:
+                    response = self._call_model(model_name, contents)
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    if self._is_transient_error(exc):
+                        if attempt == 0:
+                            time.sleep(1.0)
+                            continue
+                        break  # move to next fallback model
+                    raise
+            if response is not None:
+                break
+
+        if response is None:
+            raise ExtractionError(f"Gemini models temporarily unavailable: {last_exc}")
 
         raw_text = response.text or ""
         if not raw_text.strip():

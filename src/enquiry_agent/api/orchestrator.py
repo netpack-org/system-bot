@@ -52,9 +52,15 @@ class AgentOrchestrator:
     def _get_extractor(self) -> LLMExtractor:
         if self._custom_extractor is not None:
             return self._custom_extractor
+        fallbacks = [
+            m.strip()
+            for m in self.settings.gemini_fallback_models.split(",")
+            if m.strip()
+        ]
         return GeminiExtractor(
             api_key=self.settings.gemini_api_key,
             model=self.settings.gemini_model,
+            fallback_models=fallbacks,
         )
 
     def create_session(self, dry_run: bool | None = None) -> SessionRecord:
