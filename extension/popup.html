@@ -69,16 +69,18 @@
         </div>
       </section>
 
-      <!-- 2. Consolidated Questions -->
+      <!-- 2. Confusions Only (non-blocking) -->
       <section id="questionsCard" class="card hidden">
         <div class="card-head">
-          <h3>2. Agent Questions</h3>
-          <span class="muted">Answer once</span>
+          <h3>2. Clarify Confusions</h3>
+          <span class="muted">Or fill available fields now</span>
         </div>
+        <div id="missingSummary" class="muted" style="margin-bottom:6px;"></div>
         <div id="questionsList" class="questions-list"></div>
-        <textarea id="freeTextAnswer" rows="2" placeholder="Or type answers (e.g. q1: Use '-', q2: Berlin)..."></textarea>
-        <div class="row-end">
-          <button id="submitAnswersBtn" class="btn-primary" type="button">Submit Answers</button>
+        <textarea id="freeTextAnswer" rows="2" placeholder="Optional quick replies (e.g. q1: Convert to cm/kg)..."></textarea>
+        <div class="row-between">
+          <button id="submitAnswersBtn" class="btn-secondary" type="button">Apply Answers</button>
+          <button id="quickFillBtn" class="btn-primary" type="button">Fill Form in Tab</button>
         </div>
       </section>
 

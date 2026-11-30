@@ -90,15 +90,14 @@ def test_full_e2e_upload_qa_edit_fill_approve_and_duplicate(
     ).json()
     assert ext["state"] == "NEEDS_INFO"
     q_paths = {q["path"] for q in ext["questions_json"]}
-    assert {"sender.address_line_2", "sender.telephone", "receiver.address_line_2", "receiver.state"}.issubset(q_paths)
+    assert {"sender.address_line_2", "receiver.address_line_2", "receiver.state"}.issubset(q_paths)
 
-    # 2. Answer consolidated questions (including Use '-' and phone country code)
+    # 2. Answer consolidated questions (including Use '-')
     ans = client.post(
         f"/api/sessions/{sid}/answer",
         json={
             "answers": {
                 "sender.address_line_2": "Use '-'",
-                "sender.telephone": "+97715339942",
                 "receiver.address_line_2": "Use '-'",
                 "receiver.state": "Tel Aviv District",
             }

@@ -160,136 +160,187 @@
     if (!opened) throw new Error("'Created Enquiry' modal did not open.");
   }
 
+  async function tryFill(el, val, fieldName, warnings) {
+    if (val === null || val === undefined || String(val).trim() === "") return;
+    if (!el) {
+      warnings.push(`Could not locate '${fieldName}'`);
+      return;
+    }
+    await fillAndVerify(el, String(val), fieldName);
+  }
+
+  async function trySelect(el, val, fieldName, warnings) {
+    if (val === null || val === undefined || String(val).trim() === "") return;
+    if (!el) {
+      warnings.push(`Could not locate '${fieldName}'`);
+      return;
+    }
+    try {
+      await selectDropdownValue(el, String(val), fieldName);
+    } catch (err) {
+      warnings.push(err.message);
+    }
+  }
+
   async function fillEnquiry(enquiry) {
     if (!checkLoggedIn()) {
       return { ok: false, errorType: "LOGIN_REQUIRED", message: "Login required." };
     }
     await openModalIfNeeded();
 
+    const warnings = [];
     const senderScope = document.getElementById("senderSection") || findSectionContainer("Sender Details");
     const receiverScope = document.getElementById("receiverSection") || findSectionContainer("Receiver Details");
 
-    // 1. Sender
-    const custRes = await selectCustomer(senderScope, enquiry.sender.customer_name);
-    if (!custRes.ok) return custRes;
+    // 1. Sender (best-effort so missing fields never block filling Receiver & Items)
+    if (enquiry.sender?.customer_name) {
+      try {
+        const custRes = await selectCustomer(senderScope, enquiry.sender.customer_name);
+        if (!custRes.ok) {
+          warnings.push(custRes.message);
+          const trigger = findControlByLabel(senderScope, "Customer Name");
+          if (trigger) trigger.click();
+        }
+      } catch (err) {
+        warnings.push(err.message);
+      }
+    }
 
-    await fillAndVerify(findControlByLabel(senderScope, "Address Line 1"), enquiry.sender.address_line_1, "sender.address_line_1");
-    await fillAndVerify(findControlByLabel(senderScope, "Address Line 2"), enquiry.sender.address_line_2, "sender.address_line_2");
-    await fillAndVerify(findControlByLabel(senderScope, "City"), enquiry.sender.city, "sender.city");
-    await fillAndVerify(findControlByLabel(senderScope, "Postcode"), enquiry.sender.postcode, "sender.postcode");
-    await selectDropdownValue(findControlByLabel(senderScope, "Country"), enquiry.sender.country, "sender.country");
-    await fillAndVerify(findControlByLabel(senderScope, "Telephone"), enquiry.sender.telephone, "sender.telephone");
+    await tryFill(findControlByLabel(senderScope, "Address Line 1"), enquiry.sender?.address_line_1, "Sender Address Line 1", warnings);
+    await tryFill(findControlByLabel(senderScope, "Address Line 2"), enquiry.sender?.address_line_2, "Sender Address Line 2", warnings);
+    await tryFill(findControlByLabel(senderScope, "City"), enquiry.sender?.city, "Sender City", warnings);
+    await tryFill(findControlByLabel(senderScope, "Postcode"), enquiry.sender?.postcode, "Sender Postcode", warnings);
+    await trySelect(findControlByLabel(senderScope, "Country"), enquiry.sender?.country, "Sender Country", warnings);
+    await tryFill(findControlByLabel(senderScope, "Telephone"), enquiry.sender?.telephone, "Sender Telephone", warnings);
 
     // 2. Receiver
-    await fillAndVerify(findControlByLabel(receiverScope, "Name"), enquiry.receiver.name, "receiver.name");
-    if (enquiry.receiver.company_name) {
-      await fillAndVerify(findControlByLabel(receiverScope, "Company Name"), enquiry.receiver.company_name, "receiver.company_name");
-    }
-    await fillAndVerify(findControlByLabel(receiverScope, "Address Line 1"), enquiry.receiver.address_line_1, "receiver.address_line_1");
-    await fillAndVerify(findControlByLabel(receiverScope, "Address Line 2"), enquiry.receiver.address_line_2, "receiver.address_line_2");
-    await fillAndVerify(findControlByLabel(receiverScope, "City"), enquiry.receiver.city, "receiver.city");
-    await fillAndVerify(findControlByLabel(receiverScope, "State"), enquiry.receiver.state, "receiver.state");
-    await fillAndVerify(findControlByLabel(receiverScope, "Postcode"), enquiry.receiver.postcode, "receiver.postcode");
-    await selectDropdownValue(findControlByLabel(receiverScope, "Country"), enquiry.receiver.country, "receiver.country");
-    await fillAndVerify(findControlByLabel(receiverScope, "Telephone"), enquiry.receiver.telephone, "receiver.telephone");
-    if (enquiry.receiver.email) {
-      await fillAndVerify(findControlByLabel(receiverScope, "Email"), enquiry.receiver.email, "receiver.email");
-    }
+    await tryFill(findControlByLabel(receiverScope, "Name"), enquiry.receiver?.name, "Receiver Name", warnings);
+    await tryFill(findControlByLabel(receiverScope, "Company Name"), enquiry.receiver?.company_name, "Receiver Company Name", warnings);
+    await tryFill(findControlByLabel(receiverScope, "Address Line 1"), enquiry.receiver?.address_line_1, "Receiver Address Line 1", warnings);
+    await tryFill(findControlByLabel(receiverScope, "Address Line 2"), enquiry.receiver?.address_line_2, "Receiver Address Line 2", warnings);
+    await tryFill(findControlByLabel(receiverScope, "City"), enquiry.receiver?.city, "Receiver City", warnings);
+    await tryFill(findControlByLabel(receiverScope, "State"), enquiry.receiver?.state, "Receiver State", warnings);
+    await tryFill(findControlByLabel(receiverScope, "Postcode"), enquiry.receiver?.postcode, "Receiver Postcode", warnings);
+    await trySelect(findControlByLabel(receiverScope, "Country"), enquiry.receiver?.country, "Receiver Country", warnings);
+    await tryFill(findControlByLabel(receiverScope, "Telephone"), enquiry.receiver?.telephone, "Receiver Telephone", warnings);
+    await tryFill(findControlByLabel(receiverScope, "Email"), enquiry.receiver?.email, "Receiver Email", warnings);
 
     // 3. Items
-    const addItemBtn = Array.from(document.querySelectorAll("button")).find(
-      (b) => b.textContent.trim() === "Add Item"
-    );
+    const items = enquiry.items || [];
     const itemsBody = document.getElementById("itemsTbody") || document.querySelector("table tbody");
-    while (itemsBody.querySelectorAll("tr").length < enquiry.items.length) {
-      if (!addItemBtn) throw new Error("'Add Item' button not found.");
-      addItemBtn.click();
-      await sleep(80);
-    }
+    if (items.length > 0 && itemsBody) {
+      const addItemBtn = Array.from(document.querySelectorAll("button")).find(
+        (b) => b.textContent.trim() === "Add Item"
+      );
+      while (itemsBody.querySelectorAll("tr").length < items.length) {
+        if (!addItemBtn) {
+          warnings.push("'Add Item' button not found.");
+          break;
+        }
+        addItemBtn.click();
+        await sleep(80);
+      }
 
-    const curSelect = document.getElementById("currencySelect") || document.querySelector("select[aria-label='Currency']");
-    if (curSelect) await selectDropdownValue(curSelect, enquiry.currency || "USD", "currency");
+      const curSelect = document.getElementById("currencySelect") || document.querySelector("select[aria-label='Currency']");
+      if (curSelect) await trySelect(curSelect, enquiry.currency || "USD", "Currency", warnings);
 
-    const rows = Array.from(itemsBody.querySelectorAll("tr"));
-    for (let i = 0; i < enquiry.items.length; i++) {
-      const it = enquiry.items[i];
-      const inputs = rows[i].querySelectorAll("input");
-      await fillAndVerify(inputs[0], it.description, `items[${i}].description`);
-      await fillAndVerify(inputs[1], String(it.quantity), `items[${i}].quantity`);
-      await fillAndVerify(inputs[2], String(it.unit_value), `items[${i}].unit_value`);
-      if (it.hs_code && inputs[3]) {
-        await fillAndVerify(inputs[3], it.hs_code, `items[${i}].hs_code`);
+      const rows = Array.from(itemsBody.querySelectorAll("tr"));
+      for (let i = 0; i < Math.min(items.length, rows.length); i++) {
+        const it = items[i];
+        const inputs = rows[i].querySelectorAll("input");
+        await tryFill(inputs[0], it.description, `items[${i}].description`, warnings);
+        await tryFill(inputs[1], it.quantity, `items[${i}].quantity`, warnings);
+        await tryFill(inputs[2], it.unit_value, `items[${i}].unit_value`, warnings);
+        if (it.hs_code && inputs[3]) {
+          await tryFill(inputs[3], it.hs_code, `items[${i}].hs_code`, warnings);
+        }
       }
     }
 
-    // 4. Boxes
-    const boxInput = findControlByLabel(document, "Number of Boxes");
-    await fillAndVerify(boxInput, String(enquiry.boxes.length), "number_of_boxes");
-    const cards = await waitFor(() => {
-      const found = document.querySelectorAll(".box-card");
-      return found.length === enquiry.boxes.length ? Array.from(found) : null;
-    }, 5000);
-    if (!cards) throw new Error("Box rows did not render.");
-
-    const itemNumByRef = {};
-    enquiry.items.forEach((it, idx) => { itemNumByRef[it.ref] = idx + 1; });
-
+    // 4. Boxes (if extracted)
+    const boxes = enquiry.boxes || [];
     const boxReadbacks = [];
-    for (let b = 0; b < enquiry.boxes.length; b++) {
-      const bx = enquiry.boxes[b];
-      const card = cards[b];
-      await fillAndVerify(card.querySelector(".box-l") || findControlByLabel(card, "L"), String(bx.length), `boxes[${b}].L`);
-      await fillAndVerify(card.querySelector(".box-b") || findControlByLabel(card, "B"), String(bx.breadth), `boxes[${b}].B`);
-      await fillAndVerify(card.querySelector(".box-h") || findControlByLabel(card, "H"), String(bx.height), `boxes[${b}].H`);
-      await fillAndVerify(card.querySelector(".box-w") || findControlByLabel(card, "W"), String(bx.weight_kg), `boxes[${b}].W`);
+    let availableZero = false;
+    if (boxes.length > 0) {
+      const boxInput = findControlByLabel(document, "Number of Boxes");
+      await tryFill(boxInput, boxes.length, "number_of_boxes", warnings);
+      const cards = await waitFor(() => {
+        const found = document.querySelectorAll(".box-card");
+        return found.length === boxes.length ? Array.from(found) : null;
+      }, 4000);
 
-      const selectItemsBtn = card.querySelector(".select-items-btn") || Array.from(card.querySelectorAll("button")).find((x) => x.textContent.includes("Select Items"));
-      selectItemsBtn.click();
-      await sleep(100);
-      const popover = card.querySelector(".items-popover");
-      const searchInp = popover.querySelector("input");
+      if (cards) {
+        const itemNumByRef = {};
+        items.forEach((it, idx) => { itemNumByRef[it.ref] = idx + 1; });
 
-      for (const bi of bx.items) {
-        const label = `Item ${itemNumByRef[bi.item_ref]}`;
-        setNativeValue(searchInp, label);
-        await sleep(60);
-        const row = Array.from(popover.querySelectorAll(".item-check-row")).find((r) =>
-          r.textContent.includes(label)
-        );
-        const cb = row?.querySelector("input[type='checkbox']");
-        if (cb && !cb.checked) cb.click();
+        for (let b = 0; b < boxes.length; b++) {
+          const bx = boxes[b];
+          const card = cards[b];
+          await tryFill(card.querySelector(".box-l") || findControlByLabel(card, "L"), bx.length, `boxes[${b}].L`, warnings);
+          await tryFill(card.querySelector(".box-b") || findControlByLabel(card, "B"), bx.breadth, `boxes[${b}].B`, warnings);
+          await tryFill(card.querySelector(".box-h") || findControlByLabel(card, "H"), bx.height, `boxes[${b}].H`, warnings);
+          await tryFill(card.querySelector(".box-w") || findControlByLabel(card, "W"), bx.weight_kg, `boxes[${b}].W`, warnings);
+
+          if (bx.items?.length) {
+            const selectItemsBtn = card.querySelector(".select-items-btn") || Array.from(card.querySelectorAll("button")).find((x) => x.textContent.includes("Select Items"));
+            if (selectItemsBtn) {
+              selectItemsBtn.click();
+              await sleep(100);
+              const popover = card.querySelector(".items-popover");
+              const searchInp = popover?.querySelector("input");
+
+              for (const bi of bx.items) {
+                const iNum = itemNumByRef[bi.item_ref];
+                if (!iNum || !popover) continue;
+                const label = `Item ${iNum}`;
+                if (searchInp) setNativeValue(searchInp, label);
+                await sleep(60);
+                const row = Array.from(popover.querySelectorAll(".item-check-row")).find((r) =>
+                  r.textContent.includes(label)
+                );
+                const cb = row?.querySelector("input[type='checkbox']");
+                if (cb && !cb.checked) cb.click();
+              }
+              if (searchInp) setNativeValue(searchInp, "");
+              selectItemsBtn.click();
+              await sleep(80);
+
+              for (const bi of bx.items) {
+                const iNum = itemNumByRef[bi.item_ref];
+                if (!iNum || bi.quantity == null) continue;
+                const qtyInp = card.querySelector(`input[aria-label='Box ${b + 1} Item ${iNum} Quantity']`);
+                await tryFill(qtyInp, bi.quantity, `boxes[${b}].item_${iNum}_qty`, warnings);
+              }
+            }
+          }
+
+          boxReadbacks.push({
+            boxNo: b + 1,
+            cw: card.querySelector(".cw-badge")?.textContent?.trim() || "",
+            vol: card.querySelector(".vol-pill")?.textContent?.trim() || "",
+            lps: card.querySelector(".lps-pill")?.textContent?.trim() || "",
+          });
+        }
+
+        const firstBtn = cards[0]?.querySelector(".select-items-btn");
+        if (firstBtn) {
+          firstBtn.click();
+          await sleep(100);
+          const availTexts = Array.from(cards[0].querySelectorAll(".avail-text")).map((e) => e.textContent.trim());
+          availableZero = availTexts.length === items.length && availTexts.every((t) => t.endsWith(": 0"));
+          firstBtn.click();
+        }
+      } else {
+        warnings.push("Box rows did not render automatically.");
       }
-      setNativeValue(searchInp, "");
-      selectItemsBtn.click();
-      await sleep(80);
-
-      for (const bi of bx.items) {
-        const iNum = itemNumByRef[bi.item_ref];
-        const qtyInp = card.querySelector(`input[aria-label='Box ${b + 1} Item ${iNum} Quantity']`);
-        await fillAndVerify(qtyInp, String(bi.quantity), `boxes[${b}].item_${iNum}_qty`);
-      }
-
-      boxReadbacks.push({
-        boxNo: b + 1,
-        cw: card.querySelector(".cw-badge")?.textContent?.trim() || "",
-        vol: card.querySelector(".vol-pill")?.textContent?.trim() || "",
-        lps: card.querySelector(".lps-pill")?.textContent?.trim() || "",
-      });
     }
-
-    // Read-back Available == 0
-    const firstBtn = cards[0].querySelector(".select-items-btn");
-    firstBtn.click();
-    await sleep(100);
-    const availTexts = Array.from(cards[0].querySelectorAll(".avail-text")).map((e) => e.textContent.trim());
-    const availableZero = availTexts.length === enquiry.items.length && availTexts.every((t) => t.endsWith(": 0"));
-    firstBtn.click();
 
     const grandTotal = document.getElementById("grandTotalValue")?.textContent?.trim() || "";
     const cwSummary = document.getElementById("cwSummaryValue")?.textContent?.trim() || "";
 
     return {
       ok: true,
+      warnings,
       readback: { grandTotal, cwSummary, boxReadbacks, availableZero },
     };
   }

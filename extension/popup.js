@@ -97,8 +97,13 @@
     }
   }
 
+  const _OPTIONAL_PATHS = new Set(["receiver.company_name", "receiver.email"]);
+
   function confClass(path, val) {
-    if (val === null || val === undefined || String(val).trim() === "") return "missing-val";
+    const isOptional = _OPTIONAL_PATHS.has(path) || path.endsWith(".hs_code");
+    if (val === null || val === undefined || String(val).trim() === "") {
+      return isOptional ? "" : "missing-val";
+    }
     const prov = state.draft?.provenance?.[path];
     if (prov && prov.status !== "operator_provided" && (prov.confidence < 0.8 || prov.status === "inferred")) {
       return "low-conf";
@@ -106,17 +111,39 @@
     return "";
   }
 
+  const _CONFUSION_REASONS = new Set([
+    "low_confidence",
+    "total_mismatch",
+    "unit_conversion",
+    "customer_match",
+    "country_match",
+    "box_allocation",
+    "login_required",
+  ]);
+
   function renderQuestions() {
     const card = $("questionsCard");
     const list = $("questionsList");
-    if (!state.questions?.length) {
+    const summaryEl = $("missingSummary");
+    const allQs = state.questions || [];
+    const confusions = allQs.filter((q) => _CONFUSION_REASONS.has(q.reason));
+    const missingOnly = allQs.filter((q) => !_CONFUSION_REASONS.has(q.reason));
+
+    if (!confusions.length) {
       card.classList.add("hidden");
       list.innerHTML = "";
+      if (summaryEl) summaryEl.textContent = "";
       return;
     }
+
     card.classList.remove("hidden");
+    if (summaryEl) {
+      summaryEl.textContent = missingOnly.length
+        ? `Also not found in file (${missingOnly.length} fields — skipped when filling, edit in tab if needed).`
+        : "";
+    }
     list.innerHTML = "";
-    state.questions.forEach((q) => {
+    confusions.forEach((q) => {
       const div = document.createElement("div");
       div.className = "q-item";
       div.innerHTML = `<div class="q-sec">[${q.section}] ${q.id}</div><div>${q.text}</div>`;
@@ -195,7 +222,10 @@
     });
 
     $("draftForm").innerHTML = html;
-    $("fillFormBtn").disabled = !["READY", "AWAITING_APPROVAL", "FILL_FAILED"].includes(state.status);
+    $("fillFormBtn").disabled = !state.draft || state.status === "EXTRACTION_FAILED";
+    if ($("quickFillBtn")) {
+      $("quickFillBtn").disabled = $("fillFormBtn").disabled;
+    }
   }
 
   function collectDraftInputs() {
@@ -409,31 +439,19 @@
     }
   });
 
-  $("fillFormBtn").addEventListener("click", async () => {
+  async function handleFillFormInTab(triggerBtnId) {
     try {
       showAlert("");
-      setBtnLoading("fillFormBtn", true, "Filling Form...");
+      setBtnLoading(triggerBtnId, true, "Filling Form...");
+      const payloadToFill = state.strictEnquiry || collectDraftInputs();
       const res = await sendToTab({
         type: "FILL_FORM",
-        enquiry: state.strictEnquiry,
+        enquiry: payloadToFill,
       });
       if (!res.ok) {
         if (res.errorType === "LOGIN_REQUIRED") {
           state.status = "NEEDS_INFO";
           showAlert("Session expired / login required. Log in on the portal tab, then click Fill Form in Tab again.");
-        } else if (res.errorType === "CUSTOMER_MULTIPLE" || res.errorType === "CUSTOMER_NONE") {
-          state.status = "NEEDS_INFO";
-          state.questions = [
-            {
-              id: "q1",
-              path: "sender.customer_name",
-              section: "Sender",
-              text: res.message,
-              type: res.candidates?.length ? "choice" : "text",
-              options: res.candidates || [],
-            },
-          ];
-          showAlert(res.message);
         } else {
           state.status = "FILL_FAILED";
           showAlert(res.message || "Failed to fill form.");
@@ -443,6 +461,11 @@
       }
 
       state.readback = res.readback;
+      if (res.warnings?.length) {
+        showAlert(`Filled! Please check on the form: ${res.warnings.join(" | ")}`, "warn");
+      } else {
+        showAlert("Form filled! Review the tab and click Approve & Submit when ready.", "ok");
+      }
       try {
         const tab = await getTargetTab();
         state.screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
@@ -456,10 +479,13 @@
       showAlert(err.message);
       await renderAll();
     } finally {
-      setBtnLoading("fillFormBtn", false);
+      setBtnLoading(triggerBtnId, false);
       renderDraft();
     }
-  });
+  }
+
+  $("fillFormBtn").addEventListener("click", () => handleFillFormInTab("fillFormBtn"));
+  $("quickFillBtn")?.addEventListener("click", () => handleFillFormInTab("quickFillBtn"));
 
   $("approveSubmitBtn").addEventListener("click", async () => {
     if ($("dryRunToggle").checked) return;

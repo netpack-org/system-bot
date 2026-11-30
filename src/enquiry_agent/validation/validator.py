@@ -88,13 +88,14 @@ class ValidationReport:
 
 
 def normalize_phone(phone: str | None) -> tuple[str | None, bool]:
-    """Normalize phone string; return (normalized, has_clear_country_code)."""
+    """Normalize phone string; return (normalized, is_usable_number)."""
     if not phone or not phone.strip():
         return None, False
     cleaned = re.sub(r"[\s\-().]", "", phone.strip())
     if cleaned.startswith("00") and len(cleaned) > 4:
         cleaned = "+" + cleaned[2:]
-    if cleaned.startswith("+") and re.fullmatch(r"\+\d{7,15}", cleaned):
+    digits_only = re.sub(r"\D", "", cleaned)
+    if len(digits_only) >= 7:
         return cleaned, True
     return cleaned, False
 
@@ -104,16 +105,16 @@ def match_country(country: str | None, valid_countries: list[str] | None = None)
     if not country or not country.strip():
         return None, None
     pool = valid_countries or SUPPORTED_COUNTRIES
-    raw = country.strip()
+    raw = re.sub(r"[.,;:]+$", "", country.strip()).strip()
     lower_map = {c.lower(): c for c in pool}
     if raw.lower() in lower_map:
         return lower_map[raw.lower()], None
     alias = _COUNTRY_ALIASES.get(raw.lower())
     if alias and alias.lower() in lower_map:
-        return None, lower_map[alias.lower()]
+        return lower_map[alias.lower()], None
     for c in pool:
         if raw.lower() in c.lower() or c.lower() in raw.lower():
-            return None, c
+            return c, None
     return None, None
 
 
@@ -213,7 +214,9 @@ def validate_draft(
         )
 
     matched_sc, sc_sugg = match_country(s.country, valid_countries)
-    if not matched_sc:
+    if matched_sc:
+        s.country = matched_sc
+    else:
         issues.append(
             ValidationIssue(
                 path="sender.country",
@@ -290,7 +293,9 @@ def validate_draft(
         )
     else:
         matched_rc, rc_sugg = match_country(r.country, valid_countries)
-        if not matched_rc:
+        if matched_rc:
+            r.country = matched_rc
+        else:
             issues.append(
                 ValidationIssue(
                     path="receiver.country",

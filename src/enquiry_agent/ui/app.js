@@ -92,8 +92,13 @@
     });
   }
 
+  const _OPTIONAL_PATHS = new Set(["receiver.company_name", "receiver.email"]);
+
   function confClass(path, val) {
-    if (val === null || val === undefined || String(val).trim() === "") return "missing-val";
+    const isOptional = _OPTIONAL_PATHS.has(path) || path.endsWith(".hs_code");
+    if (val === null || val === undefined || String(val).trim() === "") {
+      return isOptional ? "" : "missing-val";
+    }
     const prov = session?.draft?.provenance?.[path];
     if (prov && prov.status !== "operator_provided" && (prov.confidence < 0.8 || prov.status === "inferred")) {
       return "low-conf";
