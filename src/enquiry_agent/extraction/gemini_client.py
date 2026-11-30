@@ -31,8 +31,9 @@ STRICT RULES:
 4. NEVER default Address Line 2 (neither sender nor receiver). If missing, leave it null.
 5. Assign sequential item refs: "item_1", "item_2", ...
 6. Ignore decorative headers/footers/page numbers across multi-page commercial invoices; extract ALL line items across every page.
-7. Extract printed line totals (source_line_total) and printed grand total (source_grand_total) separately without altering quantity or unit_value so the validator can detect discrepancies.
-8. Detect dimension_unit ("cm", "inch", or "unknown") and weight_unit ("kg", "lb", or "unknown"). Set units_confirmed=true ONLY if cm and kg are explicit; otherwise set units_confirmed=false and DO NOT convert values silently.
+7. Extract printed line totals (source_line_total) and printed grand total (source_grand_total) as plain numbers WITHOUT currency symbols (e.g. "2.00" not "2$"), without altering quantity or unit_value so the validator can detect discrepancies.
+8. Return all numeric fields (quantity, unit_value, source_line_total, length, breadth, height, weight_kg) as plain numbers without currency symbols or units.
+9. Detect dimension_unit ("cm", "inch", or "unknown") and weight_unit ("kg", "lb", or "unknown"). Set units_confirmed=true ONLY if cm and kg are explicit; otherwise set units_confirmed=false and DO NOT convert values silently.
 9. For every populated field path (e.g. "sender.customer_name", "receiver.state", "items[0].description", "boxes[0].weight_kg"), emit a ProvenanceEntry with:
    - path: exact schema path
    - source: "<filename>:<page or cell>" or "operator_text"
@@ -121,11 +122,13 @@ def payload_to_draft(payload: GeminiExtractionPayload) -> DraftEnquiry:
         )
 
     from decimal import Decimal, InvalidOperation
+    from enquiry_agent.models.schema import _coerce_decimal_value
 
     grand_total = None
-    if payload.source_grand_total not in (None, ""):
+    cleaned_gt = _coerce_decimal_value(payload.source_grand_total)
+    if cleaned_gt not in (None, ""):
         try:
-            grand_total = Decimal(str(payload.source_grand_total).replace(",", "").strip())
+            grand_total = Decimal(str(cleaned_gt))
         except (InvalidOperation, ValueError):
             grand_total = None
 

@@ -243,3 +243,36 @@ def test_gemini_extractor_falls_back_on_503(monkeypatch: pytest.MonkeyPatch) -> 
     draft = extractor.extract([], operator_text="Create enquiry for DANFE LOGISTICS")
     assert draft.sender.customer_name == "DANFE LOGISTICS"
     assert called_models == ["gemini-4-hydrogen", "gemini-4-hydrogen", "gemini-3.8-flash"]
+
+
+def test_payload_to_draft_strips_currency_and_units() -> None:
+    raw = {
+        "items": [
+            {
+                "ref": "item_1",
+                "description": "Pashmina Scarf",
+                "quantity": "10 pcs",
+                "unit_value": "$2.50",
+                "source_line_total": "25$",
+            }
+        ],
+        "boxes": [
+            {
+                "box_no": 1,
+                "length": "40 cm",
+                "breadth": "30cm",
+                "height": "20 cm",
+                "weight_kg": "5.5 kg",
+                "items": [{"item_ref": "item_1", "quantity": "10 pcs"}],
+            }
+        ],
+        "source_grand_total": "$1,250.00",
+    }
+    payload = GeminiExtractionPayload.model_validate(raw)
+    draft = payload_to_draft(payload)
+    assert draft.items[0].quantity == 10
+    assert draft.items[0].unit_value == Decimal("2.50")
+    assert draft.items[0].source_line_total == Decimal("25")
+    assert draft.boxes[0].length == Decimal("40")
+    assert draft.boxes[0].weight_kg == Decimal("5.5")
+    assert draft.source_grand_total == Decimal("1250.00")

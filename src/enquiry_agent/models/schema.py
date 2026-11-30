@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
@@ -169,6 +170,44 @@ class DraftReceiver(BaseModel):
     email: str | None = None
 
 
+_NUMERIC_TOKEN_RE = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def _coerce_decimal_value(value: Any) -> Any:
+    """Strip currency symbols, commas, and unit suffixes (e.g. '2$', '1,250.50 USD', '5.5 kg')."""
+    if value is None or isinstance(value, Decimal):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        cleaned = value.replace(",", "").strip()
+        if not cleaned:
+            return None
+        match = _NUMERIC_TOKEN_RE.search(cleaned)
+        return match.group(0) if match else None
+    return value
+
+
+def _coerce_int_value(value: Any) -> Any:
+    """Strip non-numeric units from integer strings (e.g. '10 pcs', '10.0')."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str):
+        cleaned = value.replace(",", "").strip()
+        if not cleaned:
+            return None
+        match = _NUMERIC_TOKEN_RE.search(cleaned)
+        if not match:
+            return None
+        num = float(match.group(0))
+        return int(num) if num.is_integer() else value
+    return value
+
+
 class DraftItem(BaseModel):
     ref: str = "item_1"
     description: str | None = None
@@ -180,30 +219,42 @@ class DraftItem(BaseModel):
     @field_validator("quantity", mode="before")
     @classmethod
     def _coerce_empty_int(cls, value: Any) -> Any:
-        if value == "":
-            return None
-        return value
+        return _coerce_int_value(value)
 
     @field_validator("unit_value", "source_line_total", mode="before")
     @classmethod
     def _coerce_empty_decimal(cls, value: Any) -> Any:
-        if value == "":
-            return None
-        return value
+        return _coerce_decimal_value(value)
 
 
 class DraftBoxItem(BaseModel):
     item_ref: str
     quantity: int | None = None
 
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def _coerce_qty(cls, value: Any) -> Any:
+        return _coerce_int_value(value)
+
 
 class DraftBox(BaseModel):
-    box_no: int
+    box_no: int = 1
     length: Decimal | None = None
     breadth: Decimal | None = None
     height: Decimal | None = None
     weight_kg: Decimal | None = None
     items: list[DraftBoxItem] = Field(default_factory=list)
+
+    @field_validator("box_no", mode="before")
+    @classmethod
+    def _coerce_box_no(cls, value: Any) -> Any:
+        res = _coerce_int_value(value)
+        return 1 if res is None else res
+
+    @field_validator("length", "breadth", "height", "weight_kg", mode="before")
+    @classmethod
+    def _coerce_dims(cls, value: Any) -> Any:
+        return _coerce_decimal_value(value)
 
 
 class DraftEnquiry(BaseModel):
@@ -222,6 +273,11 @@ class DraftEnquiry(BaseModel):
     provenance: dict[str, FieldProvenance] = Field(default_factory=dict)
     customer_candidates: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+    @field_validator("source_grand_total", mode="before")
+    @classmethod
+    def _coerce_grand_total(cls, value: Any) -> Any:
+        return _coerce_decimal_value(value)
 
     def to_strict(self) -> Enquiry:
         """Convert validated draft into a strict Enquiry model."""
