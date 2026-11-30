@@ -1,10 +1,9 @@
-"""Vercel serverless entrypoint exposing the stateless Enquiry Agent API."""
+"""Root FastAPI entrypoint for Vercel zero-config deployment."""
 
 import sys
 from pathlib import Path
 
-# Ensure src/ is importable on Vercel
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))

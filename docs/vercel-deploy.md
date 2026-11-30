@@ -9,7 +9,7 @@ With Option A, **no staff member needs to install Python or start a local server
 ### Via Vercel CLI or GitHub Integration
 1. Push this repository to GitHub (make sure `.env` is **not** committed—`.gitignore` excludes it automatically).
 2. In **Vercel Dashboard** → **Add New Project** → import your repository.
-   - Vercel automatically uses `vercel.json`, `api/index.py`, and `requirements.txt`.
+   - Vercel automatically detects FastAPI via `main.py`, `pyproject.toml`, and `requirements.txt`.
 3. Add **Environment Variables** in Vercel Project Settings:
    - `GEMINI_API_KEY`: your Google AI Studio key (`AIza...`)
    - `GEMINI_MODEL`: `gemini-3.8-flash` (or `gemini-4-hydrogen` / `gemini-3.5-flash-lite`)

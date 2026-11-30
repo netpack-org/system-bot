@@ -89,6 +89,7 @@ def create_vercel_app(
         return GeminiExtractor(api_key=cfg.gemini_api_key, model=cfg.gemini_model)
 
     @app.get("/")
+    @app.get("/health")
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {
