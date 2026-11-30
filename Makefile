@@ -5,7 +5,7 @@ PYTHON ?= 3.12
 
 setup:
 	$(UV) venv --python $(PYTHON) .venv
-	$(UV) pip install --python .venv -e ".[dev]"
+	$(UV) pip install --python .venv -e ".[local,dev]"
 	.venv/Scripts/python -m playwright install chromium
 
 schema:

@@ -33,7 +33,7 @@ See [docs/blueprint.md](docs/blueprint.md) for the full state machine and compon
 ### 2. Setup
 ```powershell
 uv venv --python 3.12 .venv
-uv pip install --python .venv -e ".[dev]"
+uv pip install --python .venv -e ".[local,dev]"
 .venv\Scripts\python -m playwright install chromium
 copy .env.example .env
 ```

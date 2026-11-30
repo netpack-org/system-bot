@@ -1,5 +1,3 @@
-"""FastAPI server and session orchestrator."""
+"""FastAPI servers (local orchestrator and Vercel stateless API)."""
 
-from enquiry_agent.api.app import create_app
-
-__all__ = ["create_app"]
+__all__: list[str] = []
