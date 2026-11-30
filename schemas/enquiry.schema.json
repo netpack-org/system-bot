@@ -1,0 +1,324 @@
+{
+  "$defs": {
+    "Box": {
+      "description": "Validated shipping box dimensions, weight, and assigned items.",
+      "properties": {
+        "box_no": {
+          "minimum": 1,
+          "title": "Box No",
+          "type": "integer"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Length"
+        },
+        "breadth": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Breadth"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Height"
+        },
+        "weight_kg": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Weight Kg"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoxItem"
+          },
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "box_no",
+        "length",
+        "breadth",
+        "height",
+        "weight_kg",
+        "items"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "BoxItem": {
+      "description": "Item assignment inside a single box.",
+      "properties": {
+        "item_ref": {
+          "minLength": 1,
+          "title": "Item Ref",
+          "type": "string"
+        },
+        "quantity": {
+          "exclusiveMinimum": 0,
+          "title": "Quantity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_ref",
+        "quantity"
+      ],
+      "title": "BoxItem",
+      "type": "object"
+    },
+    "Item": {
+      "description": "Validated line item.",
+      "properties": {
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "quantity": {
+          "exclusiveMinimum": 0,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "unit_value": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Unit Value"
+        },
+        "hs_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hs Code"
+        }
+      },
+      "required": [
+        "ref",
+        "description",
+        "quantity",
+        "unit_value"
+      ],
+      "title": "Item",
+      "type": "object"
+    },
+    "Receiver": {
+      "description": "Validated Receiver details matching the Created Enquiry form.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "company_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Company Name"
+        },
+        "address_line_1": {
+          "minLength": 1,
+          "title": "Address Line 1",
+          "type": "string"
+        },
+        "address_line_2": {
+          "minLength": 1,
+          "title": "Address Line 2",
+          "type": "string"
+        },
+        "city": {
+          "minLength": 1,
+          "title": "City",
+          "type": "string"
+        },
+        "state": {
+          "minLength": 1,
+          "title": "State",
+          "type": "string"
+        },
+        "postcode": {
+          "minLength": 1,
+          "title": "Postcode",
+          "type": "string"
+        },
+        "country": {
+          "minLength": 1,
+          "title": "Country",
+          "type": "string"
+        },
+        "telephone": {
+          "minLength": 1,
+          "title": "Telephone",
+          "type": "string"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email"
+        }
+      },
+      "required": [
+        "name",
+        "address_line_1",
+        "address_line_2",
+        "city",
+        "state",
+        "postcode",
+        "country",
+        "telephone"
+      ],
+      "title": "Receiver",
+      "type": "object"
+    },
+    "Sender": {
+      "description": "Validated Sender details matching the Created Enquiry form.",
+      "properties": {
+        "customer_name": {
+          "minLength": 1,
+          "title": "Customer Name",
+          "type": "string"
+        },
+        "address_line_1": {
+          "minLength": 1,
+          "title": "Address Line 1",
+          "type": "string"
+        },
+        "address_line_2": {
+          "minLength": 1,
+          "title": "Address Line 2",
+          "type": "string"
+        },
+        "city": {
+          "minLength": 1,
+          "title": "City",
+          "type": "string"
+        },
+        "postcode": {
+          "minLength": 1,
+          "title": "Postcode",
+          "type": "string"
+        },
+        "country": {
+          "default": "Nepal",
+          "minLength": 1,
+          "title": "Country",
+          "type": "string"
+        },
+        "telephone": {
+          "minLength": 1,
+          "title": "Telephone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "customer_name",
+        "address_line_1",
+        "address_line_2",
+        "city",
+        "postcode",
+        "telephone"
+      ],
+      "title": "Sender",
+      "type": "object"
+    }
+  },
+  "description": "Strict validated Enquiry payload ready for form filling.",
+  "properties": {
+    "sender": {
+      "$ref": "#/$defs/Sender"
+    },
+    "receiver": {
+      "$ref": "#/$defs/Receiver"
+    },
+    "currency": {
+      "default": "USD",
+      "minLength": 1,
+      "title": "Currency",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/Item"
+      },
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+    },
+    "boxes": {
+      "items": {
+        "$ref": "#/$defs/Box"
+      },
+      "minItems": 1,
+      "title": "Boxes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "sender",
+    "receiver",
+    "items",
+    "boxes"
+  ],
+  "title": "Enquiry",
+  "type": "object"
+}

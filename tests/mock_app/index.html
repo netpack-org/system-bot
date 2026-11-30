@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enquiries - Mock Freight Portal</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f8fafc; color: #0f172a; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; border-bottom: 1px solid #e2e8f0; background: #fff; }
+    .search-box { border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; width: 220px; color: #64748b; font-size: 13px; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+    .container { max-width: 1200px; margin: 24px auto; padding: 0 24px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .page-header h1 { margin: 0; font-size: 24px; }
+    .page-header p { margin: 4px 0 0; color: #64748b; font-size: 14px; }
+    .btn-primary { background: #0f172a; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-weight: 600; cursor: pointer; font-size: 14px; }
+    .btn-secondary { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 14px; font-weight: 500; cursor: pointer; font-size: 14px; }
+    .btn-danger { background: #dc2626; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .table-wrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 12px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+    th { color: #64748b; font-weight: 600; background: #fff; }
+    .toast { position: fixed; top: 16px; right: 16px; background: #16a34a; color: #fff; padding: 10px 16px; border-radius: 8px; font-weight: 600; display: none; z-index: 2000; }
+    .toast.error { background: #dc2626; }
+
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: none; align-items: center; justify-content: center; z-index: 1000; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: #fff; width: 920px; max-width: 96vw; max-height: 90vh; border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.2); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid #e2e8f0; }
+    .modal-header h2 { margin: 0; font-size: 20px; }
+    .modal-close { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: bold; }
+    .modal-body { padding: 20px 24px; overflow-y: auto; flex: 1; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid #e2e8f0; background: #fff; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    .section-title { font-size: 16px; font-weight: 700; margin: 0 0 12px; }
+    .field { margin-bottom: 12px; position: relative; }
+    .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+    .req { color: #dc2626; }
+    .field input, .field select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+
+    /* Customer Combobox */
+    .combo-trigger { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; text-align: left; cursor: pointer; display: flex; justify-content: space-between; font-size: 14px; }
+    .combo-popover { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 50; padding: 8px; display: none; }
+    .combo-popover.open { display: block; }
+    .combo-option { padding: 7px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; }
+    .combo-option:hover { background: #f1f5f9; }
+
+    /* Items Table */
+    .items-section { margin-top: 22px; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+    .items-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    .items-table th { font-size: 13px; color: #0f172a; padding: 8px 6px; }
+    .items-table td { padding: 6px; border: none; }
+    .items-table input { width: 100%; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+    .readonly-pill { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 10px; font-size: 13px; display: inline-block; min-width: 72px; text-align: right; }
+    .grand-row { display: flex; align-items: center; gap: 16px; margin: 10px 0 14px; font-weight: 700; font-size: 14px; }
+
+    /* Boxes */
+    .boxes-section { margin-top: 18px; }
+    .cw-summary { display: flex; justify-content: space-between; align-items: center; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; font-weight: 600; font-size: 14px; margin: 12px 0; }
+    .box-card { background: #fff7f7; border: 1px solid #f1e4e4; border-radius: 8px; padding: 14px; margin-bottom: 12px; position: relative; }
+    .cw-badge { display: inline-block; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; margin-bottom: 10px; }
+    .box-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; align-items: start; }
+    .dims-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+    .dim-col { width: 58px; }
+    .dim-col label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    .dim-col input { width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .metric-pill { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+
+    .select-items-wrap { position: relative; }
+    .select-items-btn { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; text-align: left; cursor: pointer; display: flex; justify-content: space-between; font-size: 13px; }
+    .items-popover { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 60; padding: 8px; display: none; }
+    .items-popover.open { display: block; }
+    .item-check-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px; border-radius: 5px; cursor: pointer; font-size: 13px; }
+    .item-check-row:hover { background: #f8fafc; }
+    .selected-items-box { border: 1px solid #e2e8f0; background: #fff; border-radius: 6px; padding: 8px; margin-top: 8px; min-height: 38px; font-size: 12px; color: #64748b; }
+    .selected-item-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #0f172a; margin-bottom: 6px; }
+    .selected-item-line input { width: 70px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; }
+    .form-error-banner { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; display: none; font-size: 13px; font-weight: 600; }
+    .login-screen { max-width: 380px; margin: 80px auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px; display: none; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast" role="status"></div>
+
+  <div id="loginScreen" class="login-screen">
+    <h2>Sign in</h2>
+    <p>Session expired. Please sign in to continue.</p>
+    <div class="field"><label for="loginUser">Username</label><input id="loginUser" type="text" /></div>
+    <div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" /></div>
+    <button id="loginSubmitBtn" class="btn-primary" type="button">Log in</button>
+  </div>
+
+  <div id="portalApp">
+    <div class="topbar">
+      <div class="search-box">Search</div>
+      <div class="avatar">SA</div>
+    </div>
+
+    <div class="container">
+      <div class="page-header">
+        <div>
+          <h1>Enquiries</h1>
+          <p>Here's a list of your recent enquiries!</p>
+        </div>
+        <button id="openCreateBtn" class="btn-primary" type="button">Create +</button>
+      </div>
+
+      <div class="table-wrap">
+        <table id="enquiriesTable">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Sender Name</th>
+              <th>Sender Phone</th>
+              <th>Receiver Name</th>
+              <th>Receiver Phone</th>
+              <th>Forwarding Details</th>
+              <th>Country</th>
+              <th>Weight (kg)</th>
+            </tr>
+          </thead>
+          <tbody id="enquiriesTbody">
+            <tr>
+              <td>918</td>
+              <td>Pradip Sapkota<br><small>Alpine Cargo Pvt. Ltd.</small></td>
+              <td>9851035889</td>
+              <td>RABINA MAHATO</td>
+              <td>+4917679242163</td>
+              <td>-</td>
+              <td>Germany</td>
+              <td>10 kg</td>
+            </tr>
+            <tr>
+              <td>917</td>
+              <td>DANFE LOGISTICS</td>
+              <td>015339942</td>
+              <td>CHRISTIAN DUPER</td>
+              <td>0041793774454</td>
+              <td>DHL</td>
+              <td>Switzerland</td>
+              <td>96 kg</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="enquiryModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">Created Enquiry</h2>
+        <button id="closeModalBtn" class="modal-close" type="button" aria-label="Close">×</button>
+      </div>
+
+      <div id="modalBody" class="modal-body">
+        <div id="formErrorBanner" class="form-error-banner" role="alert"></div>
+
+        <div class="two-col">
+          <!-- Sender Details -->
+          <div id="senderSection">
+            <h3 class="section-title">Sender Details</h3>
+            <div class="field">
+              <label for="customerSearchBtn">Customer Name <span class="req">*</span></label>
+              <button id="customerSearchBtn" class="combo-trigger" type="button" aria-label="Customer Name">
+                <span id="customerSelectedText">Search customers...</span><span>↕</span>
+              </button>
+              <div id="customerPopover" class="combo-popover">
+                <input id="customerSearchInput" type="text" placeholder="Search customers..." aria-label="Search customers" />
+                <div id="customerOptionsList"></div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="senderAddr1">Address Line 1 <span class="req">*</span></label>
+              <input id="senderAddr1" type="text" />
+            </div>
+            <div class="field">
+              <label for="senderAddr2">Address Line 2 <span class="req">*</span></label>
+              <input id="senderAddr2" type="text" />
+            </div>
+            <div class="field">
+              <label for="senderCity">City <span class="req">*</span></label>
+              <input id="senderCity" type="text" />
+            </div>
+            <div class="field">
+              <label for="senderPostcode">Postcode <span class="req">*</span></label>
+              <input id="senderPostcode" type="text" />
+            </div>
+            <div class="field">
+              <label for="senderCountry">Country <span class="req">*</span></label>
+              <select id="senderCountry"></select>
+            </div>
+            <div class="field">
+              <label for="senderPhone">Telephone <span class="req">*</span></label>
+              <input id="senderPhone" type="text" placeholder="Enter telephone number" />
+            </div>
+          </div>
+
+          <!-- Receiver Details -->
+          <div id="receiverSection">
+            <h3 class="section-title">Receiver Details</h3>
+            <div class="field">
+              <label for="receiverName">Name <span class="req">*</span></label>
+              <input id="receiverName" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverCompany">Company Name</label>
+              <input id="receiverCompany" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverAddr1">Address Line 1 <span class="req">*</span></label>
+              <input id="receiverAddr1" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverAddr2">Address Line 2 <span class="req">*</span></label>
+              <input id="receiverAddr2" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverCity">City <span class="req">*</span></label>
+              <input id="receiverCity" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverState">State <span class="req">*</span></label>
+              <input id="receiverState" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverPostcode">Postcode <span class="req">*</span></label>
+              <input id="receiverPostcode" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverCountry">Country <span class="req">*</span></label>
+              <select id="receiverCountry"></select>
+            </div>
+            <div class="field">
+              <label for="receiverPhone">Telephone <span class="req">*</span></label>
+              <input id="receiverPhone" type="text" />
+            </div>
+            <div class="field">
+              <label for="receiverEmail">Email</label>
+              <input id="receiverEmail" type="email" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Items -->
+        <div class="items-section">
+          <table class="items-table" aria-label="Items">
+            <thead>
+              <tr>
+                <th>Description <span class="req">*</span></th>
+                <th style="width:100px">Quantity <span class="req">*</span></th>
+                <th style="width:120px">Unit Value <span class="req">*</span></th>
+                <th style="width:120px">HS Code</th>
+                <th style="width:130px">Total</th>
+                <th style="width:80px">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="itemsTbody"></tbody>
+          </table>
+
+          <div class="grand-row">
+            <span>Grand Total</span>
+            <select id="currencySelect" aria-label="Currency" style="width:90px;padding:6px;border-radius:6px;border:1px solid #cbd5e1;">
+              <option value="USD" selected>USD</option>
+              <option value="EUR">EUR</option>
+              <option value="GBP">GBP</option>
+              <option value="NPR">NPR</option>
+            </select>
+            <span id="grandTotalCurrency">USD</span>
+            <span id="grandTotalValue" class="readonly-pill">0.00</span>
+          </div>
+
+          <button id="addItemBtn" class="btn-secondary" type="button">Add Item</button>
+        </div>
+
+        <!-- Boxes -->
+        <div class="boxes-section">
+          <div class="field" style="width:180px">
+            <label for="numberOfBoxes">Number of Boxes</label>
+            <input id="numberOfBoxes" type="number" min="0" value="0" />
+          </div>
+
+          <h3 class="section-title">Boxes</h3>
+          <div id="cwSummaryBar" class="cw-summary" style="display:none;">
+            <span>Chargeable Weight Summary</span>
+            <span id="cwSummaryValue">0 kg</span>
+          </div>
+          <div id="boxesContainer"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="cancelModalBtn" class="btn-secondary" type="button">Cancel</button>
+        <button id="createEnquiryBtn" class="btn-primary" type="button">Create Enquiry</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/mock.js"></script>
+</body>
+</html>

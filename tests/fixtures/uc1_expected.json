@@ -1,0 +1,85 @@
+{
+  "unreadable": false,
+  "sender": {
+    "customer_name": "DANFE LOGISTICS",
+    "address_line_1": "Thamel Marg 12",
+    "address_line_2": "Ward 26",
+    "city": "Kathmandu",
+    "postcode": "44600",
+    "country": "Nepal",
+    "telephone": "+97715339942"
+  },
+  "receiver": {
+    "name": "CHRISTIAN DUPER",
+    "company_name": null,
+    "address_line_1": "Bahnhofstrasse 10",
+    "address_line_2": "Apt 4B",
+    "city": "Zurich",
+    "state": "Zurich",
+    "postcode": "8001",
+    "country": "Switzerland",
+    "telephone": "+41793774454",
+    "email": null
+  },
+  "currency": "USD",
+  "items": [
+    {
+      "ref": "item_1",
+      "description": "Handwoven Pashmina Scarves",
+      "quantity": 10,
+      "unit_value": "25.00",
+      "hs_code": "621420",
+      "source_line_total": "250.00"
+    },
+    {
+      "ref": "item_2",
+      "description": "Felt Wool Slippers",
+      "quantity": 4,
+      "unit_value": "15.00",
+      "hs_code": "640520",
+      "source_line_total": "60.00"
+    }
+  ],
+  "boxes": [
+    {
+      "box_no": 1,
+      "length": "50",
+      "breadth": "40",
+      "height": "30",
+      "weight_kg": "12.5",
+      "items": [
+        {"item_ref": "item_1", "quantity": 6},
+        {"item_ref": "item_2", "quantity": 4}
+      ]
+    },
+    {
+      "box_no": 2,
+      "length": "40",
+      "breadth": "35",
+      "height": "25",
+      "weight_kg": "8.0",
+      "items": [
+        {"item_ref": "item_1", "quantity": 4}
+      ]
+    }
+  ],
+  "reported_number_of_boxes": 2,
+  "source_grand_total": "310.00",
+  "dimension_unit": "cm",
+  "weight_unit": "kg",
+  "units_confirmed": true,
+  "provenance_entries": [
+    {
+      "path": "sender.customer_name",
+      "source": "uc1_clean_packing_list.xlsx:B2",
+      "confidence": 0.99,
+      "status": "extracted"
+    },
+    {
+      "path": "receiver.name",
+      "source": "uc1_clean_packing_list.xlsx:B9",
+      "confidence": 0.99,
+      "status": "extracted"
+    }
+  ]
+}

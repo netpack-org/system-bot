@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Enquiry Auto-Fill Agent",
+  "version": "0.1.0",
+  "description": "AI agent popup that extracts shipment files via Gemini and fills the Created Enquiry form with human approval.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel",
+    "tabs",
+    "windows"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_title": "Enquiry Auto-Fill Agent",
+    "default_popup": "popup.html"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

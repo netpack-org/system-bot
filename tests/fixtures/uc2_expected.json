@@ -1,0 +1,62 @@
+{
+  "unreadable": false,
+  "sender": {
+    "customer_name": "Alpine Cargo Pvt. Ltd.",
+    "address_line_1": null,
+    "address_line_2": null,
+    "city": null,
+    "postcode": null,
+    "country": "Nepal",
+    "telephone": "+9779851035889"
+  },
+  "receiver": {
+    "name": "Rabina Mahato",
+    "company_name": null,
+    "address_line_1": null,
+    "address_line_2": null,
+    "city": "Berlin",
+    "state": null,
+    "postcode": null,
+    "country": "Germany",
+    "telephone": null,
+    "email": null
+  },
+  "currency": "USD",
+  "items": [
+    {
+      "ref": "item_1",
+      "description": "Hemp Backpacks",
+      "quantity": 5,
+      "unit_value": "18.00",
+      "hs_code": null
+    }
+  ],
+  "boxes": [
+    {
+      "box_no": 1,
+      "length": "45",
+      "breadth": "35",
+      "height": "30",
+      "weight_kg": "7",
+      "items": [{"item_ref": "item_1", "quantity": 5}]
+    }
+  ],
+  "reported_number_of_boxes": 1,
+  "dimension_unit": "cm",
+  "weight_unit": "kg",
+  "units_confirmed": true,
+  "provenance_entries": [
+    {
+      "path": "sender.customer_name",
+      "source": "uc2_handwritten_invoice.png",
+      "confidence": 0.68,
+      "status": "extracted"
+    },
+    {
+      "path": "receiver.name",
+      "source": "uc2_handwritten_invoice.png",
+      "confidence": 0.72,
+      "status": "extracted"
+    }
+  ]
+}

@@ -1,0 +1,488 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  let config = { apiUrl: "http://127.0.0.1:8000", apiToken: "" };
+  let state = {
+    id: "",
+    status: "CREATED",
+    draft: null,
+    strictEnquiry: null,
+    questions: [],
+    answeredPaths: [],
+    readback: null,
+    screenshotDataUrl: null,
+    qaLog: [],
+    createdAt: new Date().toISOString(),
+  };
+  let queuedFiles = [];
+  let structuredAnswers = {};
+
+  function newSessionState() {
+    return {
+      id: Math.random().toString(16).slice(2, 10),
+      status: "CREATED",
+      draft: null,
+      strictEnquiry: null,
+      questions: [],
+      answeredPaths: [],
+      readback: null,
+      screenshotDataUrl: null,
+      qaLog: [],
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  function showAlert(msg, kind = "error") {
+    const el = $("alertBanner");
+    if (!msg) { el.classList.add("hidden"); return; }
+    el.textContent = msg;
+    el.className = kind === "ok" ? "alert ok" : kind === "warn" ? "alert warn" : "alert";
+  }
+
+  async function apiFetch(path, opts = {}) {
+    const base = (config.apiUrl || "").replace(/\/+$/, "");
+    const headers = new Headers(opts.headers || {});
+    if (config.apiToken) headers.set("Authorization", `Bearer ${config.apiToken}`);
+    const res = await fetch(`${base}${path}`, { ...opts, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function getTargetTab() {
+    const params = new URLSearchParams(window.location.search);
+    const explicitTabId = parseInt(params.get("tabId") || "", 10);
+    if (!Number.isNaN(explicitTabId)) {
+      return await chrome.tabs.get(explicitTabId);
+    }
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    return tabs[0];
+  }
+
+  async function sendToTab(payload) {
+    const tab = await getTargetTab();
+    if (!tab?.id) throw new Error("No active portal browser tab found.");
+    try {
+      return await chrome.tabs.sendMessage(tab.id, payload);
+    } catch {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["content.js"],
+      });
+      return await chrome.tabs.sendMessage(tab.id, payload);
+    }
+  }
+
+  async function saveHistoryEntry() {
+    const { history = [] } = await chrome.storage.local.get(["history"]);
+    const updated = [state, ...history.filter((h) => h.id !== state.id)].slice(0, 30);
+    await chrome.storage.local.set({ history: updated, activeSession: state });
+  }
+
+  async function checkDuplicateWarning(draft) {
+    if (!draft) { $("dupBanner").classList.add("hidden"); return; }
+    const { history = [] } = await chrome.storage.local.get(["history"]);
+    const cutoff = Date.now() - 24 * 3600 * 1000;
+    const key = (d) =>
+      `${(d?.sender?.customer_name || "").toLowerCase()}|${(d?.receiver?.name || "").toLowerCase()}|${(d?.items || []).map((i) => `${i.description}:${i.quantity}`).join(",")}`;
+    const currentKey = key(draft);
+    const dup = history.find(
+      (h) => h.id !== state.id && new Date(h.createdAt).getTime() >= cutoff && ["SUBMITTED", "AWAITING_APPROVAL", "READY"].includes(h.status) && key(h.draft) === currentKey
+    );
+    if (dup) {
+      $("dupBanner").textContent = `Possible duplicate of local session '${dup.id}' within 24 hours.`;
+      $("dupBanner").classList.remove("hidden");
+    } else {
+      $("dupBanner").classList.add("hidden");
+    }
+  }
+
+  function confClass(path, val) {
+    if (val === null || val === undefined || String(val).trim() === "") return "missing-val";
+    const prov = state.draft?.provenance?.[path];
+    if (prov && prov.status !== "operator_provided" && (prov.confidence < 0.8 || prov.status === "inferred")) {
+      return "low-conf";
+    }
+    return "";
+  }
+
+  function renderQuestions() {
+    const card = $("questionsCard");
+    const list = $("questionsList");
+    if (!state.questions?.length) {
+      card.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    card.classList.remove("hidden");
+    list.innerHTML = "";
+    state.questions.forEach((q) => {
+      const div = document.createElement("div");
+      div.className = "q-item";
+      div.innerHTML = `<div class="q-sec">[${q.section}] ${q.id}</div><div>${q.text}</div>`;
+      if (q.options?.length) {
+        const optsDiv = document.createElement("div");
+        optsDiv.className = "q-opts";
+        q.options.forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "q-opt-btn" + (structuredAnswers[q.id] === opt ? " active" : "");
+          btn.textContent = opt;
+          btn.addEventListener("click", () => {
+            structuredAnswers[q.id] = opt;
+            renderQuestions();
+          });
+          optsDiv.appendChild(btn);
+        });
+        div.appendChild(optsDiv);
+      } else {
+        const inp = document.createElement("input");
+        inp.type = q.type === "number" ? "number" : "text";
+        inp.placeholder = q.suggestion ? `Suggested: ${q.suggestion}` : "Enter answer...";
+        inp.value = structuredAnswers[q.id] || "";
+        inp.style.marginTop = "5px";
+        inp.addEventListener("input", (e) => { structuredAnswers[q.id] = e.target.value; });
+        div.appendChild(inp);
+      }
+      list.appendChild(div);
+    });
+  }
+
+  function renderDraft() {
+    const card = $("draftCard");
+    if (!state.draft) { card.classList.add("hidden"); return; }
+    card.classList.remove("hidden");
+    const d = state.draft;
+    const field = (label, path, val) =>
+      `<div class="f-wrap"><label>${label}</label><input type="text" data-path="${path}" class="${confClass(path, val)}" value="${val ?? ""}" /></div>`;
+
+    let html = `<div class="sub-h">Sender</div><div class="field-grid">`;
+    html += field("Customer Name *", "sender.customer_name", d.sender.customer_name);
+    html += field("Telephone *", "sender.telephone", d.sender.telephone);
+    html += field("Address Line 1 *", "sender.address_line_1", d.sender.address_line_1);
+    html += field("Address Line 2 *", "sender.address_line_2", d.sender.address_line_2);
+    html += field("City *", "sender.city", d.sender.city);
+    html += field("Postcode *", "sender.postcode", d.sender.postcode);
+    html += field("Country *", "sender.country", d.sender.country);
+    html += `</div><div class="sub-h">Receiver</div><div class="field-grid">`;
+    html += field("Name *", "receiver.name", d.receiver.name);
+    html += field("Company", "receiver.company_name", d.receiver.company_name);
+    html += field("Address Line 1 *", "receiver.address_line_1", d.receiver.address_line_1);
+    html += field("Address Line 2 *", "receiver.address_line_2", d.receiver.address_line_2);
+    html += field("City *", "receiver.city", d.receiver.city);
+    html += field("State *", "receiver.state", d.receiver.state);
+    html += field("Postcode *", "receiver.postcode", d.receiver.postcode);
+    html += field("Country *", "receiver.country", d.receiver.country);
+    html += field("Telephone *", "receiver.telephone", d.receiver.telephone);
+    html += field("Email", "receiver.email", d.receiver.email);
+    html += `</div><div class="sub-h">Items (${d.items.length})</div>`;
+    d.items.forEach((it, idx) => {
+      html += `<div class="field-grid">`;
+      html += field(`Item ${idx + 1} Desc *`, `items.${idx}.description`, it.description);
+      html += field(`Qty *`, `items.${idx}.quantity`, it.quantity);
+      html += field(`Unit Value *`, `items.${idx}.unit_value`, it.unit_value);
+      html += field(`HS Code`, `items.${idx}.hs_code`, it.hs_code);
+      html += `</div>`;
+    });
+    html += `<div class="sub-h">Boxes (${d.boxes.length})</div>`;
+    d.boxes.forEach((bx, idx) => {
+      html += `<div class="field-grid">`;
+      html += field(`Box ${idx + 1} L`, `boxes.${idx}.length`, bx.length);
+      html += field(`B`, `boxes.${idx}.breadth`, bx.breadth);
+      html += field(`H`, `boxes.${idx}.height`, bx.height);
+      html += field(`W (kg)`, `boxes.${idx}.weight_kg`, bx.weight_kg);
+      html += `</div>`;
+    });
+
+    $("draftForm").innerHTML = html;
+    $("fillFormBtn").disabled = !["READY", "AWAITING_APPROVAL", "FILL_FAILED"].includes(state.status);
+  }
+
+  function collectDraftInputs() {
+    const copy = structuredClone(state.draft);
+    document.querySelectorAll("#draftForm input[data-path]").forEach((inp) => {
+      const parts = inp.dataset.path.split(".");
+      const v = inp.value.trim() === "" ? null : inp.value.trim();
+      if (parts[0] === "sender" || parts[0] === "receiver") copy[parts[0]][parts[1]] = v;
+      else if (parts[0] === "items") copy.items[parseInt(parts[1], 10)][parts[2]] = v;
+      else if (parts[0] === "boxes") copy.boxes[parseInt(parts[1], 10)][parts[2]] = v;
+    });
+    return copy;
+  }
+
+  function renderReview() {
+    const card = $("reviewCard");
+    if (!["AWAITING_APPROVAL", "SUBMITTED", "SUBMIT_FAILED"].includes(state.status)) {
+      card.classList.add("hidden");
+      return;
+    }
+    card.classList.remove("hidden");
+    const rb = state.readback || {};
+    const boxesHtml = (rb.boxReadbacks || [])
+      .map((b) => `<div>Box ${b.boxNo}: ${b.cw} | ${b.vol} | ${b.lps}</div>`)
+      .join("");
+    $("readbackBox").innerHTML = `
+      <div><strong>Grand Total:</strong> ${state.draft?.currency || "USD"} ${rb.grandTotal || "-"} | <strong>Available = 0:</strong> ${rb.availableZero ? "YES" : "NO"}</div>
+      <div><strong>Chargeable Weight:</strong> ${rb.cwSummary || "-"}</div>
+      ${boxesHtml}
+      ${rb.submitMessage ? `<div style="margin-top:4px;"><strong>Outcome:</strong> ${rb.submitMessage}</div>` : ""}
+    `;
+    $("screenshotWrap").innerHTML = state.screenshotDataUrl
+      ? `<img src="${state.screenshotDataUrl}" alt="Filled form review" />`
+      : "";
+    const dry = $("dryRunToggle").checked;
+    $("approveSubmitBtn").disabled = dry || state.status === "SUBMITTED";
+    $("approveSubmitBtn").textContent = dry
+      ? "Dry Run (Submit Disabled)"
+      : state.status === "SUBMITTED"
+      ? "Submitted"
+      : "Approve & Submit";
+  }
+
+  async function renderAll() {
+    $("stateBadge").textContent = state.status;
+    $("sessionLabel").textContent = `Session: ${state.id}`;
+    renderQuestions();
+    renderDraft();
+    renderReview();
+    await checkDuplicateWarning(state.draft);
+    await saveHistoryEntry();
+  }
+
+  async function testHealth() {
+    try {
+      const h = await apiFetch("/api/health");
+      $("apiStatus").textContent = `${h.gemini_model} ✓`;
+    } catch (err) {
+      $("apiStatus").textContent = "API unreachable";
+    }
+  }
+
+  // Event listeners
+  $("settingsBtn").addEventListener("click", () => $("settingsPanel").classList.toggle("hidden"));
+  $("saveSettingsBtn").addEventListener("click", async () => {
+    config.apiUrl = $("apiUrlInput").value.trim();
+    config.apiToken = $("apiTokenInput").value.trim();
+    await chrome.storage.local.set({ config });
+    await testHealth();
+    $("settingsPanel").classList.add("hidden");
+  });
+
+  $("popOutBtn").addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "OPEN_FLOATING_POPUP" });
+  });
+
+  $("browseBtn").addEventListener("click", () => $("fileInput").click());
+  $("fileInput").addEventListener("change", (e) => {
+    queuedFiles = Array.from(e.target.files || []);
+    $("fileChips").innerHTML = queuedFiles.map((f) => `<span class="chip">${f.name}</span>`).join("");
+  });
+  const dz = $("dropZone");
+  dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dz.classList.remove("drag");
+    queuedFiles = Array.from(e.dataTransfer.files || []);
+    $("fileChips").innerHTML = queuedFiles.map((f) => `<span class="chip">${f.name}</span>`).join("");
+  });
+
+  $("newBtn").addEventListener("click", async () => {
+    state = newSessionState();
+    queuedFiles = [];
+    structuredAnswers = {};
+    $("fileChips").innerHTML = "";
+    $("operatorText").value = "";
+    showAlert("");
+    await renderAll();
+  });
+
+  $("extractBtn").addEventListener("click", async () => {
+    try {
+      showAlert("");
+      if (state.status !== "CREATED") state = newSessionState();
+      const fd = new FormData();
+      fd.append("operator_text", $("operatorText").value || "");
+      queuedFiles.forEach((f) => fd.append("files", f));
+      $("extractBtn").disabled = true;
+      const res = await apiFetch("/api/extract", { method: "POST", body: fd });
+      state.status = res.status;
+      state.draft = res.draft;
+      state.questions = res.questions;
+      state.answeredPaths = res.answered_paths;
+      state.strictEnquiry = res.strict_enquiry;
+      await renderAll();
+    } catch (err) {
+      state.status = "EXTRACTION_FAILED";
+      showAlert(err.message);
+      await renderAll();
+    } finally {
+      $("extractBtn").disabled = false;
+    }
+  });
+
+  $("submitAnswersBtn").addEventListener("click", async () => {
+    try {
+      showAlert("");
+      const submission = {
+        answers: structuredAnswers,
+        free_text: $("freeTextAnswer").value || null,
+      };
+      state.qaLog.push(submission);
+      const res = await apiFetch("/api/answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          draft: state.draft,
+          questions: state.questions,
+          submission,
+          answered_paths: state.answeredPaths,
+        }),
+      });
+      state.status = res.status;
+      state.draft = res.draft;
+      state.questions = res.questions;
+      state.answeredPaths = res.answered_paths;
+      state.strictEnquiry = res.strict_enquiry;
+      structuredAnswers = {};
+      $("freeTextAnswer").value = "";
+      await renderAll();
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  $("saveDraftBtn").addEventListener("click", async () => {
+    try {
+      showAlert("");
+      const edited = collectDraftInputs();
+      const res = await apiFetch("/api/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          draft: edited,
+          answered_paths: state.answeredPaths,
+        }),
+      });
+      state.status = res.status;
+      state.draft = res.draft;
+      state.questions = res.questions;
+      state.strictEnquiry = res.strict_enquiry;
+      await renderAll();
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  $("fillFormBtn").addEventListener("click", async () => {
+    try {
+      showAlert("");
+      $("fillFormBtn").disabled = true;
+      const res = await sendToTab({
+        type: "FILL_FORM",
+        enquiry: state.strictEnquiry,
+      });
+      if (!res.ok) {
+        if (res.errorType === "LOGIN_REQUIRED") {
+          state.status = "NEEDS_INFO";
+          showAlert("Session expired / login required. Log in on the portal tab, then click Fill Form in Tab again.");
+        } else if (res.errorType === "CUSTOMER_MULTIPLE" || res.errorType === "CUSTOMER_NONE") {
+          state.status = "NEEDS_INFO";
+          state.questions = [
+            {
+              id: "q1",
+              path: "sender.customer_name",
+              section: "Sender",
+              text: res.message,
+              type: res.candidates?.length ? "choice" : "text",
+              options: res.candidates || [],
+            },
+          ];
+          showAlert(res.message);
+        } else {
+          state.status = "FILL_FAILED";
+          showAlert(res.message || "Failed to fill form.");
+        }
+        await renderAll();
+        return;
+      }
+
+      state.readback = res.readback;
+      try {
+        const tab = await getTargetTab();
+        state.screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+      } catch {
+        state.screenshotDataUrl = null;
+      }
+      state.status = "AWAITING_APPROVAL";
+      await renderAll();
+    } catch (err) {
+      state.status = "FILL_FAILED";
+      showAlert(err.message);
+      await renderAll();
+    } finally {
+      $("fillFormBtn").disabled = false;
+    }
+  });
+
+  $("approveSubmitBtn").addEventListener("click", async () => {
+    if ($("dryRunToggle").checked) return;
+    try {
+      showAlert("");
+      $("approveSubmitBtn").disabled = true;
+      const res = await sendToTab({ type: "SUBMIT_FORM" });
+      if (!res.ok) {
+        state.status = "SUBMIT_FAILED";
+        state.readback = { ...(state.readback || {}), submitMessage: res.message };
+        showAlert(res.message);
+      } else {
+        state.status = "SUBMITTED";
+        state.readback = { ...(state.readback || {}), submitMessage: res.message };
+        showAlert("Enquiry created successfully!", "ok");
+      }
+      await renderAll();
+    } catch (err) {
+      state.status = "SUBMIT_FAILED";
+      showAlert(err.message);
+      await renderAll();
+    }
+  });
+
+  $("cancelBtn").addEventListener("click", async () => {
+    state.status = "CANCELLED";
+    await renderAll();
+  });
+
+  $("historyBtn").addEventListener("click", async () => {
+    $("workspaceView").classList.add("hidden");
+    $("historyView").classList.remove("hidden");
+    const { history = [] } = await chrome.storage.local.get(["history"]);
+    const list = $("historyList");
+    list.innerHTML = "";
+    history.forEach((h) => {
+      const row = document.createElement("div");
+      row.className = "hist-row";
+      row.innerHTML = `<span><strong>${h.id}</strong> — ${h.status}</span><span class="muted">${(h.createdAt || "").slice(0, 19)}</span>`;
+      row.addEventListener("click", () => {
+        $("auditPre").textContent = JSON.stringify(h, null, 2);
+        $("auditPre").classList.remove("hidden");
+      });
+      list.appendChild(row);
+    });
+  });
+
+  $("backBtn").addEventListener("click", () => {
+    $("historyView").classList.add("hidden");
+    $("workspaceView").classList.remove("hidden");
+  });
+
+  (async function init() {
+    const stored = await chrome.storage.local.get(["config", "activeSession"]);
+    if (stored.config) config = { ...config, ...stored.config };
+    $("apiUrlInput").value = config.apiUrl;
+    $("apiTokenInput").value = config.apiToken || "";
+    state = stored.activeSession || newSessionState();
+    await testHealth();
+    await renderAll();
+  })();
+})();

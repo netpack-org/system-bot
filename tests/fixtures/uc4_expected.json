@@ -1,0 +1,56 @@
+{
+  "unreadable": false,
+  "sender": {
+    "customer_name": "DANFE LOGISTICS",
+    "address_line_1": "Thamel",
+    "address_line_2": null,
+    "city": "Kathmandu",
+    "postcode": "44600",
+    "country": "Nepal",
+    "telephone": "015339942"
+  },
+  "receiver": {
+    "name": "Merav Morad",
+    "company_name": null,
+    "address_line_1": "Dizengoff St 99",
+    "address_line_2": null,
+    "city": "Tel Aviv",
+    "state": null,
+    "postcode": "64396",
+    "country": "Israel",
+    "telephone": "+972537955513",
+    "email": null
+  },
+  "currency": "USD",
+  "items": [
+    {
+      "ref": "item_1",
+      "description": "Lokta Paper Notebooks",
+      "quantity": 12,
+      "unit_value": "5.00",
+      "hs_code": null
+    }
+  ],
+  "boxes": [
+    {
+      "box_no": 1,
+      "length": "30",
+      "breadth": "25",
+      "height": "20",
+      "weight_kg": "6",
+      "items": [{"item_ref": "item_1", "quantity": 12}]
+    }
+  ],
+  "reported_number_of_boxes": 1,
+  "dimension_unit": "cm",
+  "weight_unit": "kg",
+  "units_confirmed": true,
+  "provenance_entries": [
+    {
+      "path": "receiver.name",
+      "source": "uc4_whatsapp_message.txt",
+      "confidence": 0.95,
+      "status": "extracted"
+    }
+  ]
+}

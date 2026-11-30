@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enquiry Auto-Fill Agent</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <div class="title">Enquiry Agent</div>
+          <div id="apiStatus" class="subtitle">Configure Vercel URL</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <label class="dry-toggle" title="Fill form without clicking Create Enquiry">
+          <input id="dryRunToggle" type="checkbox" />
+          <span>Dry Run</span>
+        </label>
+        <button id="popOutBtn" class="btn-ghost" type="button" title="Open as floating window">Pop Out</button>
+        <button id="settingsBtn" class="btn-ghost" type="button" title="API Settings">⚙</button>
+        <button id="historyBtn" class="btn-ghost" type="button">History</button>
+        <button id="newBtn" class="btn-primary-sm" type="button">+ New</button>
+      </div>
+    </header>
+
+    <section id="settingsPanel" class="card hidden">
+      <div class="card-head"><h3>Cloud API Settings</h3></div>
+      <div class="f-wrap">
+        <label>Vercel API URL</label>
+        <input id="apiUrlInput" type="text" placeholder="https://your-enquiry-agent.vercel.app" />
+      </div>
+      <div class="f-wrap" style="margin-top:6px;">
+        <label>API Auth Token (optional)</label>
+        <input id="apiTokenInput" type="password" placeholder="Bearer token if configured" />
+      </div>
+      <div class="row-end">
+        <button id="saveSettingsBtn" class="btn-primary" type="button">Save & Test</button>
+      </div>
+    </section>
+
+    <div class="status-strip">
+      <span id="stateBadge" class="badge">CREATED</span>
+      <span id="sessionLabel" class="muted">Ready</span>
+    </div>
+
+    <div id="alertBanner" class="alert hidden"></div>
+    <div id="dupBanner" class="alert warn hidden"></div>
+
+    <main id="workspaceView" class="workspace">
+      <!-- 1. Upload & Command -->
+      <section class="card">
+        <div class="card-head">
+          <h3>1. Upload & Command</h3>
+          <span class="muted">Excel, CSV, PDF, Photo, Text</span>
+        </div>
+        <div id="dropZone" class="drop-zone">
+          <input id="fileInput" type="file" multiple hidden accept=".xlsx,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,.txt,.eml" />
+          <p>Drop files here or <button id="browseBtn" type="button" class="link-btn">browse</button></p>
+          <div id="fileChips" class="chips"></div>
+        </div>
+        <textarea id="operatorText" rows="3" placeholder="Command or paste WhatsApp/email text (e.g. Create an enquiry with uploaded details)..."></textarea>
+        <div class="row-end">
+          <button id="extractBtn" class="btn-primary" type="button">Extract Details</button>
+        </div>
+      </section>
+
+      <!-- 2. Consolidated Questions -->
+      <section id="questionsCard" class="card hidden">
+        <div class="card-head">
+          <h3>2. Agent Questions</h3>
+          <span class="muted">Answer once</span>
+        </div>
+        <div id="questionsList" class="questions-list"></div>
+        <textarea id="freeTextAnswer" rows="2" placeholder="Or type answers (e.g. q1: Use '-', q2: Berlin)..."></textarea>
+        <div class="row-end">
+          <button id="submitAnswersBtn" class="btn-primary" type="button">Submit Answers</button>
+        </div>
+      </section>
+
+      <!-- 3. Editable Draft -->
+      <section id="draftCard" class="card hidden">
+        <div class="card-head">
+          <h3>3. Draft Preview</h3>
+          <span class="muted">Amber = low confidence</span>
+        </div>
+        <div id="draftForm" class="draft-form"></div>
+        <div class="row-between">
+          <button id="saveDraftBtn" class="btn-secondary" type="button">Save & Validate</button>
+          <button id="fillFormBtn" class="btn-primary" type="button">Fill Form in Tab</button>
+        </div>
+      </section>
+
+      <!-- 4. Review & Mandatory Approval Gate -->
+      <section id="reviewCard" class="card hidden">
+        <div class="card-head">
+          <h3>4. Review & Approve</h3>
+          <span class="muted">Mandatory human gate</span>
+        </div>
+        <div id="readbackBox" class="readback-box"></div>
+        <div id="screenshotWrap" class="shot-wrap"></div>
+        <div class="row-between">
+          <button id="cancelBtn" class="btn-danger" type="button">Cancel</button>
+          <button id="approveSubmitBtn" class="btn-success" type="button">Approve & Submit</button>
+        </div>
+      </section>
+    </main>
+
+    <main id="historyView" class="workspace hidden">
+      <section class="card">
+        <div class="card-head">
+          <h3>Local Audit History</h3>
+          <button id="backBtn" class="btn-ghost" type="button">Back</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+        <pre id="auditPre" class="audit-pre hidden"></pre>
+      </section>
+    </main>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

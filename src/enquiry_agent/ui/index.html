@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enquiry Auto-Fill Agent</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <div class="title">Enquiry Agent</div>
+          <div id="portalStatus" class="subtitle">Connecting...</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <label class="dry-toggle" title="Fill the form completely without clicking Create Enquiry">
+          <input id="dryRunToggle" type="checkbox" />
+          <span>Dry Run</span>
+        </label>
+        <button id="historyBtn" class="btn-ghost" type="button">History</button>
+        <button id="newSessionBtn" class="btn-primary-sm" type="button">+ New</button>
+      </div>
+    </header>
+
+    <div class="status-strip">
+      <span id="stateBadge" class="badge">CREATED</span>
+      <span id="sessionIdLabel" class="muted">Session: -</span>
+    </div>
+
+    <div id="alertBanner" class="alert hidden"></div>
+    <div id="dupBanner" class="alert warn hidden"></div>
+
+    <!-- Main Workspace View -->
+    <main id="workspaceView" class="workspace">
+      <!-- 1. Upload & Command -->
+      <section class="card">
+        <div class="card-head">
+          <h3>1. Upload & Command</h3>
+          <span class="muted">Excel, CSV, PDF, Image, or Text</span>
+        </div>
+        <div id="dropZone" class="drop-zone">
+          <input id="fileInput" type="file" multiple hidden accept=".xlsx,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,.txt,.eml" />
+          <p>Drop shipment files here or <button id="browseBtn" type="button" class="link-btn">browse</button></p>
+          <div id="fileChips" class="chips"></div>
+        </div>
+        <textarea id="operatorText" rows="3" placeholder="Command or paste WhatsApp/email text (e.g. Create an enquiry with uploaded details...)"></textarea>
+        <div class="row-end">
+          <button id="extractBtn" class="btn-primary" type="button">Extract Details</button>
+        </div>
+      </section>
+
+      <!-- 2. Questions Chat (only visible when needed) -->
+      <section id="questionsCard" class="card hidden">
+        <div class="card-head">
+          <h3>2. Agent Questions</h3>
+          <span class="muted">Answer in one go</span>
+        </div>
+        <div id="questionsList" class="questions-list"></div>
+        <textarea id="freeTextAnswer" rows="2" placeholder="Or reply in free text (e.g. q1: Use '-', q2: Berlin)..."></textarea>
+        <div class="row-end">
+          <button id="submitAnswersBtn" class="btn-primary" type="button">Submit Answers</button>
+        </div>
+      </section>
+
+      <!-- 3. Side-by-side Source Preview & Editable Draft -->
+      <section id="draftCard" class="card hidden">
+        <div class="card-head">
+          <h3>3. Draft & Source Preview</h3>
+          <span class="muted">Amber = low confidence / inferred</span>
+        </div>
+        <div class="split-grid">
+          <div class="preview-pane">
+            <div class="pane-label">Source File Preview</div>
+            <div id="sourcePreview" class="source-preview muted">No uploaded file preview.</div>
+          </div>
+          <div class="draft-pane">
+            <div class="pane-label">Editable Draft</div>
+            <div id="draftForm" class="draft-form"></div>
+          </div>
+        </div>
+        <div class="row-between">
+          <button id="saveDraftBtn" class="btn-secondary" type="button">Save & Validate Draft</button>
+          <button id="fillFormBtn" class="btn-primary" type="button">Fill Form in Browser</button>
+        </div>
+      </section>
+
+      <!-- 4. Review & Mandatory Approval Gate -->
+      <section id="reviewCard" class="card hidden">
+        <div class="card-head">
+          <h3>4. Review & Approve</h3>
+          <span class="muted">Mandatory human gate</span>
+        </div>
+        <div id="readbackBox" class="readback-box"></div>
+        <div id="screenshotsGrid" class="shots-grid"></div>
+        <div class="row-between">
+          <button id="cancelSessionBtn" class="btn-danger" type="button">Cancel</button>
+          <button id="approveSubmitBtn" class="btn-success" type="button">Approve & Submit</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- History View -->
+    <main id="historyView" class="workspace hidden">
+      <section class="card">
+        <div class="card-head">
+          <h3>Session History & Audit Trail</h3>
+          <button id="backWorkspaceBtn" class="btn-ghost" type="button">Back</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+        <pre id="auditDetail" class="audit-pre hidden"></pre>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

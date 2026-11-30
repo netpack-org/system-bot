@@ -1,0 +1,63 @@
+{
+  "unreadable": false,
+  "sender": {
+    "customer_name": "Moonlight Freight P.ltd",
+    "address_line_1": null,
+    "address_line_2": null,
+    "city": "Kathmandu",
+    "postcode": null,
+    "country": "Nepal",
+    "telephone": null
+  },
+  "receiver": {
+    "name": "Sovit Aryal",
+    "company_name": null,
+    "address_line_1": null,
+    "address_line_2": null,
+    "city": "Toronto",
+    "state": "ON",
+    "postcode": null,
+    "country": "Canada",
+    "telephone": null,
+    "email": null
+  },
+  "currency": "USD",
+  "items": [
+    {
+      "ref": "item_1",
+      "description": "Yak Wool Blankets",
+      "quantity": 6,
+      "unit_value": "40.00",
+      "hs_code": "630120"
+    },
+    {
+      "ref": "item_2",
+      "description": "Copper Singing Bowls",
+      "quantity": 8,
+      "unit_value": "22.50",
+      "hs_code": "830610"
+    }
+  ],
+  "boxes": [
+    {"box_no": 1, "length": "40", "breadth": "40", "height": "30", "weight_kg": "11", "items": []},
+    {"box_no": 2, "length": "40", "breadth": "40", "height": "30", "weight_kg": "11", "items": []}
+  ],
+  "reported_number_of_boxes": 2,
+  "dimension_unit": "cm",
+  "weight_unit": "kg",
+  "units_confirmed": true,
+  "provenance_entries": [
+    {
+      "path": "items[0].description",
+      "source": "uc3_commercial_invoice.pdf:page 1",
+      "confidence": 0.96,
+      "status": "extracted"
+    },
+    {
+      "path": "items[1].description",
+      "source": "uc3_commercial_invoice.pdf:page 2",
+      "confidence": 0.96,
+      "status": "extracted"
+    }
+  ]
+}

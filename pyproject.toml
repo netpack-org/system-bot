@@ -1,0 +1,44 @@
+[project]
+name = "enquiry-agent"
+version = "0.1.0"
+description = "AI agent with floating popup UI and Playwright automation to extract shipment data and fill the Created Enquiry form."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "google-genai>=1.0.0",
+    "playwright>=1.48.0",
+    "openpyxl>=3.1.5",
+    "pdfplumber>=0.11.4",
+    "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+popup = [
+    "pywebview>=5.3",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+    "reportlab>=4.2.0",
+    "pillow>=11.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/enquiry_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
