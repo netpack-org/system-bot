@@ -249,6 +249,22 @@
     await saveHistoryEntry();
   }
 
+  function setBtnLoading(btnId, loading, label) {
+    const btn = $(btnId);
+    if (!btn) return;
+    if (loading) {
+      if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span><span>${label}</span>`;
+      $("stateBadge").textContent = "PROCESSING...";
+      $("stateBadge").classList.add("processing");
+    } else {
+      btn.disabled = false;
+      if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      $("stateBadge").classList.remove("processing");
+    }
+  }
+
   async function testHealth() {
     try {
       const h = await apiFetch("/api/health");
@@ -263,15 +279,21 @@
   // Event listeners
   $("settingsBtn").addEventListener("click", () => $("settingsPanel").classList.toggle("hidden"));
   $("saveSettingsBtn").addEventListener("click", async () => {
-    config.apiUrl = $("apiUrlInput").value.trim().replace(/\/+$/, "");
-    config.apiToken = $("apiTokenInput").value.trim();
-    await chrome.storage.local.set({ config });
-    const h = await testHealth();
-    if (h) {
-      $("settingsPanel").classList.add("hidden");
-      showAlert(`Settings saved! Connected to ${h.gemini_model}.`, "ok");
-    } else {
-      showAlert("Saved, but API URL could not be reached.");
+    setBtnLoading("saveSettingsBtn", true, "Testing...");
+    try {
+      config.apiUrl = $("apiUrlInput").value.trim().replace(/\/+$/, "");
+      config.apiToken = $("apiTokenInput").value.trim();
+      await chrome.storage.local.set({ config });
+      const h = await testHealth();
+      if (h) {
+        $("settingsPanel").classList.add("hidden");
+        showAlert(`Settings saved! Connected to ${h.gemini_model}.`, "ok");
+      } else {
+        showAlert("Saved, but API URL could not be reached.");
+      }
+    } finally {
+      setBtnLoading("saveSettingsBtn", false);
+      $("stateBadge").textContent = state.status;
     }
   });
 
@@ -311,7 +333,7 @@
       const fd = new FormData();
       fd.append("operator_text", $("operatorText").value || "");
       queuedFiles.forEach((f) => fd.append("files", f));
-      $("extractBtn").disabled = true;
+      setBtnLoading("extractBtn", true, "Extracting...");
       const res = await apiFetch("/api/extract", { method: "POST", body: fd });
       state.status = res.status;
       state.draft = res.draft;
@@ -324,13 +346,14 @@
       showAlert(err.message);
       await renderAll();
     } finally {
-      $("extractBtn").disabled = false;
+      setBtnLoading("extractBtn", false);
     }
   });
 
   $("submitAnswersBtn").addEventListener("click", async () => {
     try {
       showAlert("");
+      setBtnLoading("submitAnswersBtn", true, "Validating...");
       const submission = {
         answers: structuredAnswers,
         free_text: $("freeTextAnswer").value || null,
@@ -356,12 +379,15 @@
       await renderAll();
     } catch (err) {
       showAlert(err.message);
+    } finally {
+      setBtnLoading("submitAnswersBtn", false);
     }
   });
 
   $("saveDraftBtn").addEventListener("click", async () => {
     try {
       showAlert("");
+      setBtnLoading("saveDraftBtn", true, "Saving...");
       const edited = collectDraftInputs();
       const res = await apiFetch("/api/validate", {
         method: "POST",
@@ -378,13 +404,15 @@
       await renderAll();
     } catch (err) {
       showAlert(err.message);
+    } finally {
+      setBtnLoading("saveDraftBtn", false);
     }
   });
 
   $("fillFormBtn").addEventListener("click", async () => {
     try {
       showAlert("");
-      $("fillFormBtn").disabled = true;
+      setBtnLoading("fillFormBtn", true, "Filling Form...");
       const res = await sendToTab({
         type: "FILL_FORM",
         enquiry: state.strictEnquiry,
@@ -428,7 +456,8 @@
       showAlert(err.message);
       await renderAll();
     } finally {
-      $("fillFormBtn").disabled = false;
+      setBtnLoading("fillFormBtn", false);
+      renderDraft();
     }
   });
 
@@ -436,7 +465,7 @@
     if ($("dryRunToggle").checked) return;
     try {
       showAlert("");
-      $("approveSubmitBtn").disabled = true;
+      setBtnLoading("approveSubmitBtn", true, "Submitting...");
       const res = await sendToTab({ type: "SUBMIT_FORM" });
       if (!res.ok) {
         state.status = "SUBMIT_FAILED";
@@ -452,6 +481,9 @@
       state.status = "SUBMIT_FAILED";
       showAlert(err.message);
       await renderAll();
+    } finally {
+      setBtnLoading("approveSubmitBtn", false);
+      renderReview();
     }
   });
 

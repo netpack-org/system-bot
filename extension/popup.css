@@ -30,8 +30,26 @@ textarea, input[type="text"], input[type="password"], input[type="number"] {
 .row-end { display: flex; justify-content: flex-end; margin-top: 7px; gap: 6px; }
 .row-between { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 6px; }
 
+.btn-primary, .btn-secondary, .btn-success, .btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn-primary { background: #0f172a; color: #fff; border: none; border-radius: 6px; padding: 7px 11px; font-weight: 600; cursor: pointer; font-size: 12px; }
-.btn-primary:disabled, .btn-success:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary:disabled, .btn-success:disabled, .btn-secondary:disabled { opacity: 0.65; cursor: not-allowed; }
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.btn-secondary .spinner {
+  border-color: rgba(15, 23, 42, 0.25);
+  border-top-color: #0f172a;
+}
+.badge.processing { background: #fef3c7; color: #92400e; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .btn-primary-sm { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 4px 8px; font-weight: 600; cursor: pointer; font-size: 11px; }
 .btn-secondary { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; font-weight: 600; cursor: pointer; font-size: 12px; }
 .btn-success { background: #16a34a; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; font-weight: 700; cursor: pointer; font-size: 12px; }

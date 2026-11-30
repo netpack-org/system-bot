@@ -224,7 +224,7 @@ def test_gemini_extractor_falls_back_on_503(monkeypatch: pytest.MonkeyPatch) -> 
     extractor = GeminiExtractor(
         api_key="fake-key",
         model="gemini-4-hydrogen",
-        fallback_models=["gemini-3.8-flash", "gemini-2.5-flash"],
+        fallback_models=["gemini-3.8-flash", "gemini-3.5-flash-lite"],
     )
     called_models: list[str] = []
 

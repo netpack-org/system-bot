@@ -266,24 +266,41 @@
 
   $("newSessionBtn").addEventListener("click", startNewSession);
 
+  function setBtnLoading(btnId, loading, label) {
+    const btn = $(btnId);
+    if (!btn) return;
+    if (loading) {
+      if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span><span>${label}</span>`;
+      $("stateBadge").textContent = "PROCESSING...";
+      $("stateBadge").classList.add("processing");
+    } else {
+      btn.disabled = false;
+      if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      $("stateBadge").classList.remove("processing");
+    }
+  }
+
   $("extractBtn").addEventListener("click", async () => {
     try {
       if (!session || session.state !== "CREATED") await startNewSession();
       const fd = new FormData();
       fd.append("operator_text", $("operatorText").value || "");
       queuedFiles.forEach((f) => fd.append("files", f));
-      $("extractBtn").disabled = true;
+      setBtnLoading("extractBtn", true, "Extracting...");
       session = await api(`/api/sessions/${session.id}/extract`, { method: "POST", body: fd });
       renderSession();
     } catch (err) {
       showAlert(err.message);
     } finally {
-      $("extractBtn").disabled = false;
+      setBtnLoading("extractBtn", false);
     }
   });
 
   $("submitAnswersBtn").addEventListener("click", async () => {
     try {
+      setBtnLoading("submitAnswersBtn", true, "Validating...");
       session = await api(`/api/sessions/${session.id}/answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -297,11 +314,14 @@
       renderSession();
     } catch (err) {
       showAlert(err.message);
+    } finally {
+      setBtnLoading("submitAnswersBtn", false);
     }
   });
 
   $("saveDraftBtn").addEventListener("click", async () => {
     try {
+      setBtnLoading("saveDraftBtn", true, "Saving...");
       const updated = collectDraftFromInputs();
       session = await api(`/api/sessions/${session.id}/draft`, {
         method: "PUT",
@@ -311,28 +331,34 @@
       renderSession();
     } catch (err) {
       showAlert(err.message);
+    } finally {
+      setBtnLoading("saveDraftBtn", false);
     }
   });
 
   $("fillFormBtn").addEventListener("click", async () => {
     try {
-      $("fillFormBtn").disabled = true;
+      setBtnLoading("fillFormBtn", true, "Filling Form...");
       session = await api(`/api/sessions/${session.id}/fill`, { method: "POST" });
       renderSession();
     } catch (err) {
       showAlert(err.message);
     } finally {
-      $("fillFormBtn").disabled = false;
+      setBtnLoading("fillFormBtn", false);
+      renderDraft();
     }
   });
 
   $("approveSubmitBtn").addEventListener("click", async () => {
     try {
-      $("approveSubmitBtn").disabled = true;
+      setBtnLoading("approveSubmitBtn", true, "Submitting...");
       session = await api(`/api/sessions/${session.id}/approve`, { method: "POST" });
       renderSession();
     } catch (err) {
       showAlert(err.message);
+    } finally {
+      setBtnLoading("approveSubmitBtn", false);
+      renderReview();
     }
   });
 

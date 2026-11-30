@@ -174,7 +174,18 @@ class GeminiExtractor:
     @staticmethod
     def _is_transient_error(exc: Exception) -> bool:
         msg = str(exc).upper()
-        return any(tok in msg for tok in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "OVERLOADED"))
+        return any(
+            tok in msg
+            for tok in (
+                "503",
+                "UNAVAILABLE",
+                "429",
+                "RESOURCE_EXHAUSTED",
+                "OVERLOADED",
+                "404",
+                "NOT_FOUND",
+            )
+        )
 
     def _call_model(self, model_name: str, contents: list[Any]) -> Any:
         return self.client.models.generate_content(

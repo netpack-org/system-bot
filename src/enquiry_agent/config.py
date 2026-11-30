@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-3.8-flash", alias="GEMINI_MODEL")
     gemini_fallback_models: str = Field(
-        default="gemini-3.8-flash,gemini-2.5-flash", alias="GEMINI_FALLBACK_MODELS"
+        default="gemini-3.8-flash,gemini-3.5-flash-lite", alias="GEMINI_FALLBACK_MODELS"
     )
     api_auth_token: str = Field(default="", alias="API_AUTH_TOKEN")
     cors_origins: str = Field(default="*", alias="CORS_ORIGINS")
