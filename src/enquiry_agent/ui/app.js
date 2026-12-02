@@ -44,9 +44,25 @@
   }
 
   function renderFileChips() {
-    $("fileChips").innerHTML = queuedFiles
-      .map((f) => `<span class="chip">${f.name}</span>`)
-      .join("");
+    const chipsEl = $("fileChips");
+    chipsEl.innerHTML = "";
+    queuedFiles.forEach((f, idx) => {
+      const span = document.createElement("span");
+      span.className = "chip";
+      const label = document.createElement("span");
+      label.textContent = f.name;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "chip-x";
+      rm.textContent = "×";
+      rm.title = "Remove file";
+      rm.addEventListener("click", () => {
+        queuedFiles.splice(idx, 1);
+        renderFileChips();
+      });
+      span.append(label, rm);
+      chipsEl.appendChild(span);
+    });
   }
 
   function renderQuestions() {
@@ -254,10 +270,29 @@
   }
 
   // Event wiring
+  let pasteCounter = 1;
+
+  function addQueuedFiles(files) {
+    const incoming = Array.from(files || []);
+    if (!incoming.length) return;
+    incoming.forEach((f) => {
+      let fileObj = f;
+      if (!f.name || f.name === "image.png" || f.name === "blob") {
+        const ext = (f.type && f.type.split("/")[1]) || "png";
+        fileObj = new File([f], `pasted_${pasteCounter++}.${ext}`, { type: f.type || "image/png" });
+      }
+      const exists = queuedFiles.some(
+        (q) => q.name === fileObj.name && q.size === fileObj.size && q.lastModified === fileObj.lastModified
+      );
+      if (!exists) queuedFiles.push(fileObj);
+    });
+    renderFileChips();
+  }
+
   $("browseBtn").addEventListener("click", () => $("fileInput").click());
   $("fileInput").addEventListener("change", (e) => {
-    queuedFiles = Array.from(e.target.files || []);
-    renderFileChips();
+    addQueuedFiles(e.target.files);
+    e.target.value = "";
   });
   const dz = $("dropZone");
   dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
@@ -265,8 +300,30 @@
   dz.addEventListener("drop", (e) => {
     e.preventDefault();
     dz.classList.remove("drag");
-    queuedFiles = Array.from(e.dataTransfer.files || []);
-    renderFileChips();
+    addQueuedFiles(e.dataTransfer.files);
+  });
+
+  document.addEventListener("paste", (e) => {
+    const cd = e.clipboardData;
+    const files = cd?.files?.length
+      ? Array.from(cd.files)
+      : Array.from(cd?.items || []).filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+    if (files.length > 0) {
+      e.preventDefault();
+      addQueuedFiles(files);
+      dz.classList.add("drag");
+      setTimeout(() => dz.classList.remove("drag"), 300);
+      return;
+    }
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
+      const txt = cd?.getData("text/plain") || "";
+      if (txt.trim()) {
+        e.preventDefault();
+        const opEl = $("operatorText");
+        opEl.value = opEl.value ? `${opEl.value}\n${txt}` : txt;
+      }
+    }
   });
 
   $("newSessionBtn").addEventListener("click", startNewSession);

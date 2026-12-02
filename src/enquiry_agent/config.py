@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     gemini_fallback_models: str = Field(
         default="gemini-3.8-flash,gemini-3.5-flash-lite", alias="GEMINI_FALLBACK_MODELS"
     )
+    google_maps_api_key: str = Field(default="", alias="GOOGLE_MAPS_API_KEY")
     api_auth_token: str = Field(default="", alias="API_AUTH_TOKEN")
     cors_origins: str = Field(default="*", alias="CORS_ORIGINS")
 

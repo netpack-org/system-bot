@@ -25,7 +25,11 @@ class ReplayUC4Extractor:
         return payload_to_draft(GeminiExtractionPayload.model_validate(raw))
 
 
-def test_vercel_stateless_extract_answer_validate_and_auth() -> None:
+def test_vercel_stateless_extract_answer_validate_and_auth(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "enquiry_agent.validation.address._http_json",
+        lambda *a, **kw: [],
+    )
     settings = Settings(
         GEMINI_API_KEY="test-key",
         GEMINI_MODEL="gemini-3.8-flash",

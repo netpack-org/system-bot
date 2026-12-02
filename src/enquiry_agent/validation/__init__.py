@@ -1,5 +1,10 @@
 """Validation rules, cross-checks, and consolidated question generation."""
 
+from enquiry_agent.validation.address import (
+    AddressFieldChange,
+    AddressSuggestion,
+    validate_receiver_address,
+)
 from enquiry_agent.validation.questions import (
     apply_answers,
     generate_questions,
@@ -14,6 +19,8 @@ from enquiry_agent.validation.validator import (
 )
 
 __all__ = [
+    "AddressFieldChange",
+    "AddressSuggestion",
     "SUPPORTED_COUNTRIES",
     "ValidationIssue",
     "ValidationReport",
@@ -22,4 +29,5 @@ __all__ = [
     "generate_questions",
     "normalize_phone",
     "validate_draft",
+    "validate_receiver_address",
 ]

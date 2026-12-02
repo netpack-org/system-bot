@@ -58,9 +58,9 @@
           <h3>1. Upload & Command</h3>
           <span class="muted">Excel, CSV, PDF, Photo, Text</span>
         </div>
-        <div id="dropZone" class="drop-zone">
+        <div id="dropZone" class="drop-zone" tabindex="0">
           <input id="fileInput" type="file" multiple hidden accept=".xlsx,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,.txt,.eml" />
-          <p>Drop files here or <button id="browseBtn" type="button" class="link-btn">browse</button></p>
+          <p>Drop or <strong>Ctrl+V</strong> paste files/images here, or <button id="browseBtn" type="button" class="link-btn">browse</button> · <button id="pasteBtn" type="button" class="link-btn">paste</button></p>
           <div id="fileChips" class="chips"></div>
         </div>
         <textarea id="operatorText" rows="3" placeholder="Command or paste WhatsApp/email text (e.g. Create an enquiry with uploaded details)..."></textarea>
@@ -81,6 +81,19 @@
         <div class="row-between">
           <button id="submitAnswersBtn" class="btn-secondary" type="button">Apply Answers</button>
           <button id="quickFillBtn" class="btn-primary" type="button">Fill Form in Tab</button>
+        </div>
+      </section>
+
+      <!-- Receiver Address Verification / Suggestion -->
+      <section id="addressCard" class="card hidden">
+        <div class="card-head">
+          <h3>Receiver Address Check</h3>
+          <span id="addressProviderBadge" class="muted"></span>
+        </div>
+        <div id="addressBody" class="address-body"></div>
+        <div id="addressActions" class="row-between hidden">
+          <button id="keepAddressBtn" class="btn-secondary" type="button">Keep Original</button>
+          <button id="applyAddressBtn" class="btn-primary" type="button">Apply Suggested Address</button>
         </div>
       </section>
 

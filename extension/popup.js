@@ -269,10 +269,37 @@
       : "Approve & Submit";
   }
 
+  function renderAddressSuggestion() {
+    const card = $("addressCard");
+    const addr = state.addressSuggestion;
+    if (!addr || addr.status === "skipped") {
+      card.classList.add("hidden");
+      return;
+    }
+    card.classList.remove("hidden");
+    $("addressProviderBadge").textContent = addr.provider || "";
+    const actions = $("addressActions");
+
+    if (addr.status === "verified") {
+      $("addressBody").innerHTML = `<div class="addr-ok">✓ ${addr.summary}</div>${addr.formatted_address ? `<div class="muted" style="margin-top:4px;">${addr.formatted_address}</div>` : ""}`;
+      actions.classList.add("hidden");
+    } else if (addr.status === "suggested") {
+      const diffs = (addr.changes || [])
+        .map((c) => `<div><strong>${c.field}:</strong> <span class="muted">${c.from_value || "(empty)"}</span> → <strong>${c.to_value}</strong></div>`)
+        .join("");
+      $("addressBody").innerHTML = `<div class="addr-warn">${addr.summary}</div><div class="addr-diff">${diffs}</div>`;
+      actions.classList.remove("hidden");
+    } else {
+      $("addressBody").innerHTML = `<div class="addr-warn">⚠ ${addr.summary}</div>`;
+      actions.classList.add("hidden");
+    }
+  }
+
   async function renderAll() {
     $("stateBadge").textContent = state.status;
     $("sessionLabel").textContent = `Session: ${state.id}`;
     renderQuestions();
+    renderAddressSuggestion();
     renderDraft();
     renderReview();
     await checkDuplicateWarning(state.draft);
@@ -331,10 +358,69 @@
     chrome.runtime.sendMessage({ type: "OPEN_FLOATING_POPUP" });
   });
 
+  let pasteCounter = 1;
+
+  function renderFileChips() {
+    const chipsEl = $("fileChips");
+    chipsEl.innerHTML = "";
+    queuedFiles.forEach((f, idx) => {
+      const span = document.createElement("span");
+      span.className = "chip";
+      const label = document.createElement("span");
+      label.textContent = f.name;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "chip-x";
+      rm.textContent = "×";
+      rm.title = "Remove file";
+      rm.addEventListener("click", () => {
+        queuedFiles.splice(idx, 1);
+        renderFileChips();
+      });
+      span.append(label, rm);
+      chipsEl.appendChild(span);
+    });
+  }
+
+  function addQueuedFiles(files) {
+    const incoming = Array.from(files || []);
+    if (!incoming.length) return 0;
+    incoming.forEach((f) => {
+      let fileObj = f;
+      if (!f.name || f.name === "image.png" || f.name === "blob") {
+        const ext = (f.type && f.type.split("/")[1]) || "png";
+        fileObj = new File([f], `pasted_${pasteCounter++}.${ext}`, { type: f.type || "image/png" });
+      }
+      const exists = queuedFiles.some(
+        (q) => q.name === fileObj.name && q.size === fileObj.size && q.lastModified === fileObj.lastModified
+      );
+      if (!exists) queuedFiles.push(fileObj);
+    });
+    renderFileChips();
+    return incoming.length;
+  }
+
+  function extractFilesFromClipboard(clipboardData) {
+    if (!clipboardData) return [];
+    const collected = [];
+    if (clipboardData.files?.length) {
+      collected.push(...Array.from(clipboardData.files));
+    }
+    if (!collected.length && clipboardData.items?.length) {
+      for (const item of Array.from(clipboardData.items)) {
+        if (item.kind === "file") {
+          const f = item.getAsFile();
+          if (f) collected.push(f);
+        }
+      }
+    }
+    return collected;
+  }
+
   $("browseBtn").addEventListener("click", () => $("fileInput").click());
   $("fileInput").addEventListener("change", (e) => {
-    queuedFiles = Array.from(e.target.files || []);
-    $("fileChips").innerHTML = queuedFiles.map((f) => `<span class="chip">${f.name}</span>`).join("");
+    addQueuedFiles(e.target.files);
+    e.target.value = "";
   });
   const dz = $("dropZone");
   dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
@@ -342,8 +428,60 @@
   dz.addEventListener("drop", (e) => {
     e.preventDefault();
     dz.classList.remove("drag");
-    queuedFiles = Array.from(e.dataTransfer.files || []);
-    $("fileChips").innerHTML = queuedFiles.map((f) => `<span class="chip">${f.name}</span>`).join("");
+    addQueuedFiles(e.dataTransfer.files);
+  });
+
+  document.addEventListener("paste", (e) => {
+    const pastedFiles = extractFilesFromClipboard(e.clipboardData);
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      addQueuedFiles(pastedFiles);
+      dz.classList.add("drag");
+      setTimeout(() => dz.classList.remove("drag"), 300);
+      return;
+    }
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
+      const txt = e.clipboardData?.getData("text/plain") || "";
+      if (txt.trim()) {
+        e.preventDefault();
+        const opEl = $("operatorText");
+        opEl.value = opEl.value ? `${opEl.value}\n${txt}` : txt;
+      }
+    }
+  });
+
+  $("pasteBtn")?.addEventListener("click", async () => {
+    try {
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read();
+        const files = [];
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith("image/"));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            const ext = imgType.split("/")[1] || "png";
+            files.push(new File([blob], `pasted_${pasteCounter++}.${ext}`, { type: imgType }));
+          } else if (item.types.includes("text/plain")) {
+            const blob = await item.getType("text/plain");
+            const txt = await blob.text();
+            if (txt.trim()) {
+              const opEl = $("operatorText");
+              opEl.value = opEl.value ? `${opEl.value}\n${txt}` : txt;
+            }
+          }
+        }
+        if (files.length) {
+          addQueuedFiles(files);
+          return;
+        }
+      }
+      dz.focus();
+      showAlert("Press Ctrl+V to paste copied files or screenshots here.", "ok");
+    } catch {
+      dz.focus();
+      showAlert("Press Ctrl+V to paste copied files or screenshots here.", "ok");
+    }
   });
 
   $("newBtn").addEventListener("click", async () => {
@@ -370,6 +508,7 @@
       state.questions = res.questions;
       state.answeredPaths = res.answered_paths;
       state.strictEnquiry = res.strict_enquiry;
+      state.addressSuggestion = res.address_suggestion || null;
       await renderAll();
     } catch (err) {
       state.status = "EXTRACTION_FAILED";
@@ -431,12 +570,32 @@
       state.draft = res.draft;
       state.questions = res.questions;
       state.strictEnquiry = res.strict_enquiry;
+      state.addressSuggestion = res.address_suggestion || null;
       await renderAll();
     } catch (err) {
       showAlert(err.message);
     } finally {
       setBtnLoading("saveDraftBtn", false);
     }
+  });
+
+  $("keepAddressBtn")?.addEventListener("click", async () => {
+    state.addressSuggestion = null;
+    await renderAll();
+  });
+
+  $("applyAddressBtn")?.addEventListener("click", async () => {
+    const sug = state.addressSuggestion?.suggested;
+    if (!sug || !state.draft?.receiver) return;
+    ["address_line_1", "address_line_2", "city", "state", "postcode", "country"].forEach((k) => {
+      if (sug[k]) state.draft.receiver[k] = sug[k];
+    });
+    state.addressSuggestion = {
+      ...state.addressSuggestion,
+      status: "verified",
+      summary: "Suggested receiver address applied.",
+    };
+    await renderAll();
   });
 
   async function handleFillFormInTab(triggerBtnId) {
@@ -461,11 +620,7 @@
       }
 
       state.readback = res.readback;
-      if (res.warnings?.length) {
-        showAlert(`Filled! Please check on the form: ${res.warnings.join(" | ")}`, "warn");
-      } else {
-        showAlert("Form filled! Review the tab and click Approve & Submit when ready.", "ok");
-      }
+      showAlert("Form filled! Review the tab and click Approve & Submit when ready.", "ok");
       try {
         const tab = await getTargetTab();
         state.screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });

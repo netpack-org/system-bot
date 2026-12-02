@@ -13,6 +13,7 @@ With Option A, **no staff member needs to install Python or start a local server
 3. Add **Environment Variables** in Vercel Project Settings:
    - `GEMINI_API_KEY`: your Google AI Studio key (`AIza...`)
    - `GEMINI_MODEL`: `gemini-3.8-flash` (or `gemini-4-hydrogen` / `gemini-3.5-flash-lite`)
+   - `GOOGLE_MAPS_API_KEY`: *(optional)* Google Maps API key (Address Validation API or Geocoding API) to verify receiver addresses and suggest missing state/postcode corrections (falls back to free OpenStreetMap if unset)
    - `API_AUTH_TOKEN`: *(recommended)* generate a random secret string so only your staff extension can call your API
    - `CORS_ORIGINS`: `*`
 4. Click **Deploy** and copy your live deployment URL (e.g., `https://enquiry-agent-xyz.vercel.app`).

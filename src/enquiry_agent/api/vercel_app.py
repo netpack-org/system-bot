@@ -14,7 +14,12 @@ from enquiry_agent.api.logging_utils import get_logger
 from enquiry_agent.config import Settings, get_settings
 from enquiry_agent.extraction import ExtractionError, ExtractionService, GeminiExtractor, LLMExtractor
 from enquiry_agent.models import AnswerSubmission, DraftEnquiry, Question, QuestionGroup
-from enquiry_agent.validation import apply_answers, generate_questions, validate_draft
+from enquiry_agent.validation import (
+    apply_answers,
+    generate_questions,
+    validate_draft,
+    validate_receiver_address,
+)
 
 
 class StatelessAnswerRequest(BaseModel):
@@ -35,6 +40,8 @@ def _build_response(
     draft: DraftEnquiry,
     answered_paths: set[str],
     valid_countries: list[str] | None = None,
+    google_maps_api_key: str = "",
+    check_address: bool = False,
 ) -> dict[str, Any]:
     report = validate_draft(
         draft, valid_countries=valid_countries, answered_paths=answered_paths
@@ -47,6 +54,12 @@ def _build_response(
         except Exception:
             strict_payload = None
 
+    addr_suggestion = (
+        validate_receiver_address(draft.receiver, google_maps_api_key=google_maps_api_key).model_dump(mode="json")
+        if check_address
+        else None
+    )
+
     return {
         "status": "READY" if report.is_valid and strict_payload else "NEEDS_INFO",
         "draft": draft.model_dump(mode="json"),
@@ -55,6 +68,7 @@ def _build_response(
         "summary_message": qgroup.summary_message,
         "warnings": report.warnings,
         "strict_enquiry": strict_payload,
+        "address_suggestion": addr_suggestion,
     }
 
 
@@ -132,7 +146,12 @@ def create_vercel_app(
                 raise HTTPException(status_code=500, detail=f"Extraction error: {exc}") from exc
 
         logger.info(f"action=stateless_extract status=ok files={len(paths)}")
-        return _build_response(draft, answered_paths=set())
+        return _build_response(
+            draft,
+            answered_paths=set(),
+            google_maps_api_key=cfg.google_maps_api_key,
+            check_address=True,
+        )
 
     @app.post("/api/answer", dependencies=[Depends(verify_token)])
     def stateless_answer(body: StatelessAnswerRequest) -> dict[str, Any]:
@@ -144,7 +163,11 @@ def create_vercel_app(
             answered_paths=set(body.answered_paths),
         )
         return _build_response(
-            updated, answered_paths=answered, valid_countries=body.valid_countries
+            updated,
+            answered_paths=answered,
+            valid_countries=body.valid_countries,
+            google_maps_api_key=cfg.google_maps_api_key,
+            check_address=False,
         )
 
     @app.post("/api/validate", dependencies=[Depends(verify_token)])
@@ -153,6 +176,8 @@ def create_vercel_app(
             body.draft,
             answered_paths=set(body.answered_paths),
             valid_countries=body.valid_countries,
+            google_maps_api_key=cfg.google_maps_api_key,
+            check_address=True,
         )
 
     return app
