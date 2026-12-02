@@ -34,7 +34,7 @@ def _http_json(
     method: str = "GET",
     payload: dict[str, Any] | None = None,
     headers: dict[str, str] | None = None,
-    timeout: float = 6.0,
+    timeout: float = 3.0,
 ) -> dict[str, Any] | list[Any]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req_headers = {"Accept": "application/json", **(headers or {})}

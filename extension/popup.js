@@ -39,14 +39,82 @@
     el.className = kind === "ok" ? "alert ok" : kind === "warn" ? "alert warn" : "alert";
   }
 
-  async function apiFetch(path, opts = {}) {
+  async function apiFetch(path, opts = {}, timeoutMs = 45000) {
     const base = (config.apiUrl || "").replace(/\/+$/, "");
     const headers = new Headers(opts.headers || {});
     if (config.apiToken) headers.set("Authorization", `Bearer ${config.apiToken}`);
-    const res = await fetch(`${base}${path}`, { ...opts, headers });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-    return data;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${base}${path}`, { ...opts, headers, signal: ctrl.signal });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      return data;
+    } catch (err) {
+      if (err.name === "AbortError") {
+        throw new Error("Request timed out. Try switching GEMINI_MODEL to gemini-3.8-flash in Vercel.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function maybeResizeImage(file) {
+    if (!file.type.startsWith("image/") || file.size < 450 * 1024) return file;
+    return await new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 1600;
+        let { width, height } = img;
+        if (width <= maxSide && height <= maxSide && file.size < 900 * 1024) {
+          resolve(file);
+          return;
+        }
+        const scale = Math.min(1, maxSide / Math.max(width, height));
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) { resolve(file); return; }
+            const base = file.name.replace(/\.[^.]+$/, "");
+            resolve(new File([blob], `${base}.jpg`, { type: "image/jpeg" }));
+          },
+          "image/jpeg",
+          0.85
+        );
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  async function runBackgroundAddressCheck() {
+    if (!state.draft?.receiver?.address_line_1 && !state.draft?.receiver?.city) return;
+    try {
+      const res = await apiFetch(
+        "/api/check-address",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ draft: state.draft, answered_paths: state.answeredPaths }),
+        },
+        10000
+      );
+      if (res?.address_suggestion) {
+        state.addressSuggestion = res.address_suggestion;
+        renderAddressSuggestion();
+        await saveHistoryEntry();
+      }
+    } catch {
+      // Non-blocking background check
+    }
   }
 
   async function getTargetTab() {
@@ -324,7 +392,7 @@
 
   async function testHealth() {
     try {
-      const h = await apiFetch("/api/health");
+      const h = await apiFetch("/api/health", {}, 8000);
       $("apiStatus").textContent = `${h.gemini_model} ✓`;
       return h;
     } catch (err) {
@@ -498,11 +566,14 @@
     try {
       showAlert("");
       if (state.status !== "CREATED") state = newSessionState();
+      setBtnLoading("extractBtn", true, "Extracting...");
       const fd = new FormData();
       fd.append("operator_text", $("operatorText").value || "");
-      queuedFiles.forEach((f) => fd.append("files", f));
-      setBtnLoading("extractBtn", true, "Extracting...");
-      const res = await apiFetch("/api/extract", { method: "POST", body: fd });
+      for (const f of queuedFiles) {
+        const prepared = await maybeResizeImage(f);
+        fd.append("files", prepared);
+      }
+      const res = await apiFetch("/api/extract", { method: "POST", body: fd }, 45000);
       state.status = res.status;
       state.draft = res.draft;
       state.questions = res.questions;
@@ -510,6 +581,7 @@
       state.strictEnquiry = res.strict_enquiry;
       state.addressSuggestion = res.address_suggestion || null;
       await renderAll();
+      runBackgroundAddressCheck();
     } catch (err) {
       state.status = "EXTRACTION_FAILED";
       showAlert(err.message);
@@ -673,27 +745,63 @@
     await renderAll();
   });
 
-  $("historyBtn").addEventListener("click", async () => {
-    $("workspaceView").classList.add("hidden");
-    $("historyView").classList.remove("hidden");
+  async function renderHistoryList() {
     const { history = [] } = await chrome.storage.local.get(["history"]);
     const list = $("historyList");
     list.innerHTML = "";
+    if (!history.length) {
+      list.innerHTML = `<div class="muted">No saved history yet.</div>`;
+      $("auditPre").classList.add("hidden");
+      return;
+    }
     history.forEach((h) => {
       const row = document.createElement("div");
       row.className = "hist-row";
-      row.innerHTML = `<span><strong>${h.id}</strong> — ${h.status}</span><span class="muted">${(h.createdAt || "").slice(0, 19)}</span>`;
+      const info = document.createElement("span");
+      info.innerHTML = `<strong>${h.id}</strong> — ${h.status} <span class="muted">${(h.createdAt || "").slice(0, 19)}</span>`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "btn-danger-sm";
+      del.textContent = "Delete";
+      del.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const cur = await chrome.storage.local.get(["history", "activeSession"]);
+        const nextHist = (cur.history || []).filter((item) => item.id !== h.id);
+        const updates = { history: nextHist };
+        if (cur.activeSession?.id === h.id) {
+          state = newSessionState();
+          updates.activeSession = state;
+        }
+        await chrome.storage.local.set(updates);
+        $("auditPre").classList.add("hidden");
+        await renderHistoryList();
+      });
+      row.append(info, del);
       row.addEventListener("click", () => {
         $("auditPre").textContent = JSON.stringify(h, null, 2);
         $("auditPre").classList.remove("hidden");
       });
       list.appendChild(row);
     });
+  }
+
+  $("historyBtn").addEventListener("click", async () => {
+    $("workspaceView").classList.add("hidden");
+    $("historyView").classList.remove("hidden");
+    await renderHistoryList();
   });
 
-  $("backBtn").addEventListener("click", () => {
+  $("clearHistoryBtn")?.addEventListener("click", async () => {
+    state = newSessionState();
+    await chrome.storage.local.set({ history: [], activeSession: state });
+    $("auditPre").classList.add("hidden");
+    await renderHistoryList();
+  });
+
+  $("backBtn").addEventListener("click", async () => {
     $("historyView").classList.add("hidden");
     $("workspaceView").classList.remove("hidden");
+    await renderAll();
   });
 
   (async function init() {

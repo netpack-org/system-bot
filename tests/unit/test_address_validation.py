@@ -120,6 +120,12 @@ def test_vercel_api_returns_address_suggestion(monkeypatch: pytest.MonkeyPatch) 
 
     app = create_vercel_app(settings=Settings(GEMINI_API_KEY="k"), extractor=StubExtractor())
     client = TestClient(app)
-    res = client.post("/api/extract", data={"operator_text": "Create enquiry"}).json()
+    ext = client.post("/api/extract", data={"operator_text": "Create enquiry"}).json()
+    assert ext["address_suggestion"] is None
+
+    res = client.post(
+        "/api/check-address",
+        json={"draft": ext["draft"], "answered_paths": ext["answered_paths"]},
+    ).json()
     assert res["address_suggestion"]["status"] == "suggested"
     assert any(c["field"] == "state" for c in res["address_suggestion"]["changes"])

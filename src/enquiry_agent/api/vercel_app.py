@@ -150,8 +150,15 @@ def create_vercel_app(
             draft,
             answered_paths=set(),
             google_maps_api_key=cfg.google_maps_api_key,
-            check_address=True,
+            check_address=False,
         )
+
+    @app.post("/api/check-address", dependencies=[Depends(verify_token)])
+    def stateless_check_address(body: StatelessValidateRequest) -> dict[str, Any]:
+        suggestion = validate_receiver_address(
+            body.draft.receiver, google_maps_api_key=cfg.google_maps_api_key
+        )
+        return {"address_suggestion": suggestion.model_dump(mode="json")}
 
     @app.post("/api/answer", dependencies=[Depends(verify_token)])
     def stateless_answer(body: StatelessAnswerRequest) -> dict[str, Any]:

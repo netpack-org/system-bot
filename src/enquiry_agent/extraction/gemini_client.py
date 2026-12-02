@@ -229,15 +229,16 @@ class GeminiExtractor:
         response = None
         last_exc: Exception | None = None
         for model_name in self._candidate_models():
-            for attempt in range(2):
+            max_attempts = 2 if model_name == self.model else 1
+            for attempt in range(max_attempts):
                 try:
                     response = self._call_model(model_name, contents)
                     break
                 except Exception as exc:
                     last_exc = exc
                     if self._is_transient_error(exc):
-                        if attempt == 0:
-                            time.sleep(1.0)
+                        if attempt == 0 and max_attempts > 1:
+                            time.sleep(0.3)
                             continue
                         break  # move to next fallback model
                     raise
