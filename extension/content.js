@@ -376,6 +376,44 @@
     return [];
   }
 
+  function normPlain(s) {
+    return String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  }
+
+  // Text like "CW: 12.5" / "Vol: 3.00 kg" / "LPS: 0" anywhere in the box card.
+  function cardMetric(card, cls, label) {
+    const byClass = card.querySelector(cls)?.textContent?.trim();
+    if (byClass) return byClass;
+    const re = new RegExp(`^${label}\\s*:`, "i");
+    const el = Array.from(card.querySelectorAll("div, span")).find(
+      (e) => e.childElementCount === 0 && re.test(e.textContent.trim())
+    );
+    return el?.textContent.trim() || "";
+  }
+
+  function readGrandTotal(modalRoot) {
+    const byId = modalRoot.querySelector("#grandTotalValue");
+    if (byId) return (byId.value ?? byId.textContent ?? "").trim();
+    const label = Array.from(modalRoot.querySelectorAll("label, span, div, p")).find(
+      (e) => e.childElementCount === 0 && /^grand total\s*:?$/i.test(e.textContent.trim())
+    );
+    let cur = label?.parentElement;
+    for (let i = 0; cur && i < 4; i++, cur = cur.parentElement) {
+      const inp = Array.from(cur.querySelectorAll("input")).find((x) => x.type !== "hidden" && x.type !== "checkbox");
+      if (inp) return inp.value.trim();
+    }
+    return "";
+  }
+
+  function readCwSummary(modalRoot) {
+    const byId = modalRoot.querySelector("#cwSummaryValue")?.textContent?.trim();
+    if (byId) return byId;
+    const summary = Array.from(modalRoot.querySelectorAll("summary, div")).find(
+      (e) => e.children.length === 2 && /chargeable weight summary/i.test(e.children[0].textContent)
+    );
+    return summary?.children[1]?.textContent.trim() || "";
+  }
+
   function findBoxCards(modalRoot, count) {
     const cards = Array.from(modalRoot.querySelectorAll(".box-card")).filter(isVisible);
     if (cards.length === count) return cards;
@@ -545,44 +583,96 @@
             if (selectItemsBtn) {
               triggerClick(selectItemsBtn);
               await sleep(150);
-              const popover =
-                card.querySelector(".items-popover") ||
-                Array.from(document.querySelectorAll("input[placeholder*='Search items']")).find(isVisible)?.parentElement;
-              const searchInp = popover?.querySelector("input");
+              // Only an OPEN popover counts (the mock keeps a hidden one in the DOM).
+              const findPopover = () => {
+                const p =
+                  card.querySelector(".items-popover") ||
+                  card.querySelector("input[placeholder*='Search items']")?.closest(".absolute, [role='dialog'], [data-radix-popper-content-wrapper]") ||
+                  Array.from(document.querySelectorAll("input[placeholder*='Search items']")).find(isVisible)?.parentElement;
+                return p && isVisible(p) ? p : null;
+              };
+              await waitFor(() => findPopover(), 1500, 40);
+              const searchInp = findPopover()?.querySelector("input[placeholder*='Search items']");
+              if (searchInp && searchInp.value) setNativeValue(searchInp, "");
 
-              for (const bi of bx.items) {
-                const iNum = itemNumByRef[bi.item_ref];
-                if (!iNum || !popover) continue;
-                const label = `Item ${iNum}`;
-                if (searchInp) setNativeValue(searchInp, label);
-                await sleep(70);
-                const cb = Array.from(popover.querySelectorAll("label, div, [role='option']")).find(
-                  (r) => r.textContent.includes(label) && r.querySelector("input[type='checkbox'], [role='checkbox']")
-                )?.querySelector("input[type='checkbox'], [role='checkbox']");
-                if (cb && !cb.checked && cb.getAttribute("aria-checked") !== "true") triggerClick(cb);
+              // Box items in form-item order, each with the rank of its description among the
+              // box's items (the real portal labels items by description; duplicates are common).
+              const boxItems = bx.items
+                .map((bi) => ({ bi, iNum: itemNumByRef[bi.item_ref] }))
+                .filter((x) => x.iNum)
+                .sort((p, q) => p.iNum - q.iNum);
+              const descOf = (iNum) => normPlain(items[iNum - 1]?.description || "");
+              const descRank = {};
+              boxItems.forEach((x) => {
+                const d = descOf(x.iNum);
+                x.rank = descRank[d] = (descRank[d] ?? -1) + 1;
+                // Rank among ALL form items with this description (popover lists every item).
+                x.globalRank = items.slice(0, x.iNum - 1).filter((it) => normPlain(it.description || "") === d).length;
+              });
+
+              // Rows of a list: the smallest element holding a checkbox and some text.
+              const checkboxRows = (root) =>
+                Array.from(root.querySelectorAll("input[type='checkbox'], [role='checkbox']"))
+                  .filter((cbx) => !(cbx.tagName === "INPUT" && cbx.getAttribute("aria-hidden") === "true"))
+                  .map((cbx) => {
+                    let row = cbx.parentElement;
+                    while (row && row !== root && !row.textContent.trim()) row = row.parentElement;
+                    return { cb: cbx, row };
+                  });
+              const isChecked = (cbx) => cbx.checked || cbx.getAttribute("aria-checked") === "true";
+              const rowDesc = (row) =>
+                normPlain(row.querySelector(".text-sm")?.textContent || row.textContent.replace(/available\s*:?\s*-?\d+(\.\d+)?/i, ""));
+
+              for (const x of boxItems) {
+                const popover = findPopover();
+                if (!popover) break;
+                const label = `Item ${x.iNum}`;
+                const rows = checkboxRows(popover);
+                // Mock portal: "Item N" labels.  Real portal: description labels.
+                let hit = rows.find((r) => new RegExp(`\\b${label}\\b`).test(r.row.textContent));
+                if (!hit) {
+                  const same = rows.filter((r) => rowDesc(r.row) === descOf(x.iNum));
+                  hit = same[x.globalRank] || same.find((r) => !isChecked(r.cb));
+                }
+                if (!hit) {
+                  warnings.push(`Box ${b + 1}: item ${x.iNum} ("${items[x.iNum - 1]?.description || ""}") not in Select Items list.`);
+                  continue;
+                }
+                if (!isChecked(hit.cb)) {
+                  triggerClick(hit.cb);
+                  await waitFor(() => isChecked(hit.cb) || !hit.cb.isConnected, 800, 40);
+                }
               }
-              if (searchInp) setNativeValue(searchInp, "");
-              triggerClick(selectItemsBtn);
-              await sleep(100);
+              if (findPopover()) triggerClick(selectItemsBtn);
+              await sleep(150);
 
-              for (const bi of bx.items) {
-                const iNum = itemNumByRef[bi.item_ref];
-                if (!iNum || bi.quantity == null) continue;
-                const qtyInp =
-                  card.querySelector(`input[aria-label='Box ${b + 1} Item ${iNum} Quantity']`) ||
-                  Array.from(card.querySelectorAll("div")).find(
-                    (d) => d.textContent.includes(`Item ${iNum}`) && d.querySelector("input")
-                  )?.querySelector("input");
-                await tryFill(qtyInp, bi.quantity, `boxes[${b}].item_${iNum}_qty`, warnings);
+              for (const x of boxItems) {
+                if (x.bi.quantity == null) continue;
+                let qtyInp = card.querySelector(`input[aria-label='Box ${b + 1} Item ${x.iNum} Quantity']`);
+                if (!qtyInp) {
+                  const selRows = checkboxRows(card)
+                    .filter((r) => r.row.querySelector("input[type='number']"))
+                    .filter((r) => !findPopover() || !findPopover().contains(r.row));
+                  const byLabel = selRows.find((r) => new RegExp(`\\bItem ${x.iNum}\\b`).test(r.row.textContent));
+                  const same = selRows.filter((r) => rowDesc(r.row) === descOf(x.iNum));
+                  qtyInp = (byLabel || same[x.rank])?.row.querySelector("input[type='number']");
+                }
+                await tryFill(qtyInp, x.bi.quantity, `boxes[${b}].item_${x.iNum}_qty`, warnings);
               }
             }
           }
 
           boxReadbacks.push({
             boxNo: b + 1,
-            cw: card.querySelector(".cw-badge")?.textContent?.trim() || "",
-            vol: card.querySelector(".vol-pill")?.textContent?.trim() || "",
-            lps: card.querySelector(".lps-pill")?.textContent?.trim() || "",
+            // Real portal: the "CW:" badge sits just above the box row, in the row's parent.
+            cw:
+              cardMetric(card, ".cw-badge", "CW") ||
+              (card.parentElement &&
+              card.parentElement.querySelectorAll("[id$='-length'], .box-l").length <= 1
+                ? cardMetric(card.parentElement, ".cw-badge", "CW")
+                : ""),
+            vol: cardMetric(card, ".vol-pill", "Vol"),
+            lps: cardMetric(card, ".lps-pill", "LPS"),
           });
         }
       } else {
@@ -602,14 +692,31 @@
       warnings.push("Some item quantities are not fully assigned to boxes (Available is not 0).");
     }
 
-    const grandTotal = modalRoot.querySelector("#grandTotalValue")?.textContent?.trim() || "";
-    const cwSummary = modalRoot.querySelector("#cwSummaryValue")?.textContent?.trim() || "";
+    const grandTotal = readGrandTotal(modalRoot);
+    const cwSummary = readCwSummary(modalRoot);
 
     return {
       ok: true,
-      warnings,
+      warnings: groupBoxWarnings(warnings),
       readback: { grandTotal, cwSummary, boxReadbacks, availableZero },
     };
+  }
+
+  // "Could not locate 'boxes[0].item_3_qty'" x N  ->  one line per box.
+  function groupBoxWarnings(list) {
+    const perBox = new Map();
+    const rest = [];
+    for (const w of list) {
+      const m = /^Could not locate 'boxes\[(\d+)\]\.item_(\d+)_qty'$/.exec(w);
+      if (!m) { rest.push(w); continue; }
+      const box = Number(m[1]) + 1;
+      if (!perBox.has(box)) perBox.set(box, []);
+      perBox.get(box).push(m[2]);
+    }
+    for (const [box, items] of perBox) {
+      rest.push(`Box ${box}: could not set quantities for item(s) ${items.join(", ")} - set them in the tab.`);
+    }
+    return rest;
   }
 
   async function submitEnquiry() {

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Replica: Netpack Admin box section</title>
+<!-- Vanilla-JS copy of the real admin.netpacklogistic.com "Created Enquiry" item + box markup
+     (structure read on 2026-12-08), used to test content.js box filling. -->
+<style>
+  body { font-family: sans-serif; font-size: 13px; }
+  .row { display: flex; gap: 6px; align-items: end; flex-wrap: wrap; }
+  .rounded.border { border: 1px solid #ccc; padding: 8px; margin: 6px 0; }
+  .relative { position: relative; }
+  .absolute { position: absolute; top: 100%; left: 0; background: #fff; border: 1px solid #999; z-index: 5; width: 320px; }
+  .cursor-pointer { cursor: pointer; padding: 4px; display: flex; gap: 6px; }
+  [role=checkbox] { width: 16px; height: 16px; }
+  [role=checkbox][aria-checked=true] { background: #222; }
+</style>
+</head>
+<body>
+<div role="dialog" id="dlg">
+  <h2>Created Enquiry</h2>
+  <h3>Items</h3>
+  <table><tbody id="itemsBody"></tbody></table>
+  <button type="button" id="addItem">Add Item</button>
+  <div><label>Grand Total</label><select><option>USD</option></select><input id="gt" value="0.00"></div>
+  <div><label for="nob">Number of Boxes</label><input id="nob" type="number" placeholder="0" value="0"></div>
+  <div class="mb-6"><h3>Boxes</h3>
+    <details><summary><span>Chargeable Weight Summary</span><span id="cwsum">0 kg</span></summary></details>
+    <div class="space-y-2" id="boxes"></div>
+  </div>
+  <button type="button">Cancel</button>
+</div>
+<script>
+const items = [];          // {description, quantity, unitPrice}
+const boxes = [];          // {l,b,h,w, sel: {itemIdx: qty}, open}
+const el = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
+const bind = (input, fn) => input.addEventListener("input", () => { fn(input.value); render(); });
+
+function addItem() { items.push({ description: "", quantity: 0, unitPrice: 0 }); renderItems(); render(); }
+document.getElementById("addItem").onclick = addItem;
+function renderItems() {
+  const body = document.getElementById("itemsBody");
+  body.innerHTML = "";
+  items.forEach((it, i) => {
+    const tr = el(`<tr><td><input id="item-${i}-description"></td><td><input id="item-${i}-quantity" type="number"></td>
+      <td><input id="item-${i}-unitPrice" type="number"></td><td><input name="hsCode"></td><td><input name="totalValue" readonly></td>
+      <td><button type="button">Delete</button></td></tr>`);
+    const [d, q, p] = tr.querySelectorAll("input");
+    d.value = it.description; q.value = it.quantity; p.value = it.unitPrice;
+    d.addEventListener("input", () => { it.description = d.value; render(); });
+    q.addEventListener("input", () => { it.quantity = +q.value; render(); });
+    p.addEventListener("input", () => { it.unitPrice = +p.value; render(); });
+    tr.querySelector("button").onclick = () => { items.splice(i, 1); renderItems(); render(); };
+    body.appendChild(tr);
+  });
+}
+addItem();
+
+const nob = document.getElementById("nob");
+nob.addEventListener("input", () => {
+  const n = Math.max(0, +nob.value || 0);
+  while (boxes.length < n) boxes.push({ l: 0, b: 0, h: 0, w: 0, sel: {}, open: false });
+  boxes.splice(n);
+  render();
+});
+
+const assigned = (i) => boxes.reduce((s, bx) => s + (bx.sel[i] || 0), 0);
+const avail = (i) => items[i].quantity - assigned(i);
+const vol = (bx) => (bx.l * bx.b * bx.h) / 5000;
+const cw = (bx) => Math.max(bx.w, vol(bx));
+
+function buildCard(bx, b) {
+  const card = el(`<div class="rounded border p-3"><div class="mb-2 flex"><div class="inline-flex cwb">CW: 0</div></div>
+    <div class="row"><span class="min-w-12">Box ${b + 1}</span>
+      ${["length:L", "breadth:B", "height:H", "weight:W"].map((s) => { const [k, L] = s.split(":");
+        return `<div class="w-16"><label class="block">${L}</label><div class="space-y-1"><input id="box-${b}-${k}" type="number" value="0"></div></div>`; }).join("")}
+      <div class="w-24"><div class="font-medium volp">Vol: 0.00 kg</div></div>
+      <div class="w-20"><div class="font-medium">LPS: 0</div></div>
+      <div class="min-w-64"><div class="space-y-4"><div class="relative"><button type="button" class="sel">Select Items<span>▾</span></button></div>
+        <div><div class="mb-1">Selected Items</div><div class="sellist"></div></div></div></div>
+      <button type="button"><svg class="lucide lucide-trash2"></svg></button>
+    </div></div>`);
+  ["length", "breadth", "height", "weight"].forEach((k) => {
+    const inp = card.querySelector(`#box-${b}-${k}`);
+    inp.addEventListener("input", () => { bx[k[0]] = +inp.value; render(); });
+  });
+  card.querySelector(".sel").onclick = () => { bx.open = !bx.open; render(); };
+  return card;
+}
+
+// Like React: keep existing nodes, only patch what changed.
+function render() {
+  document.getElementById("gt").value = items.reduce((s, it) => s + it.quantity * it.unitPrice, 0).toFixed(2);
+  document.getElementById("cwsum").textContent = boxes.reduce((s, bx) => s + cw(bx), 0) + " kg";
+  const host = document.getElementById("boxes");
+  while (host.children.length > boxes.length) host.lastChild.remove();
+  boxes.forEach((bx, b) => {
+    if (!bx.card) { bx.card = buildCard(bx, b); host.appendChild(bx.card); }
+    const card = bx.card;
+    card.querySelector(".cwb").textContent = `CW: ${cw(bx)}`;
+    card.querySelector(".volp").textContent = `Vol: ${vol(bx).toFixed(2)} kg`;
+    const btn = card.querySelector(".sel");
+    let pop = btn.parentElement.querySelector(".absolute");
+    if (bx.open && !pop) {
+      pop = el(`<div class="absolute"><div class="sticky"><div><input placeholder="Search items..." type="text" value=""></div></div><div class="list"></div></div>`);
+      btn.parentElement.appendChild(pop);
+    }
+    if (!bx.open && pop) { pop.remove(); pop = null; }
+    if (pop) {
+      const list = pop.querySelector(".list");
+      list.innerHTML = "";
+      items.forEach((it, i) => {
+        if (!it.description) return;
+        const on = bx.sel[i] != null;
+        const row = el(`<div class="hover:bg-muted cursor-pointer"><div><button type="button" role="checkbox" aria-checked="${on}" data-state="${on ? "checked" : "unchecked"}"></button><input aria-hidden="true" tabindex="-1" type="checkbox"></div>
+          <div class="flex-1"><div class="text-sm">${it.description}</div><div class="text-xs">Available: ${avail(i)}</div></div></div>`);
+        row.onclick = () => { if (on) delete bx.sel[i]; else bx.sel[i] = 1; render(); };
+        list.appendChild(row);
+      });
+    }
+    const list = card.querySelector(".sellist");
+    const sel = Object.keys(bx.sel).map(Number).sort((a, c) => a - c);
+    const key = sel.join(",");
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      list.innerHTML = "";
+      if (!sel.length) list.appendChild(el(`<div class="text-xs">No items selected.</div>`));
+      sel.forEach((i) => {
+        const row = el(`<div class="flex rounded-lg border"><button type="button" role="checkbox" aria-checked="true" data-state="checked"></button><input aria-hidden="true" tabindex="-1" type="checkbox" checked>
+          <div class="flex-1"><div class="text-sm font-medium">${items[i].description}</div><div class="text-xs avl" data-i="${i}">Available: 0</div></div>
+          <div class="space-y-1"><input min="1" type="number" value="${bx.sel[i]}"></div></div>`);
+        row.querySelector("button").onclick = () => { delete bx.sel[i]; render(); };
+        const q = row.querySelector("input[type=number]");
+        q.addEventListener("input", () => { bx.sel[i] = +q.value; render(); });
+        list.appendChild(row);
+      });
+    }
+    list.querySelectorAll(".avl").forEach((a) => { a.textContent = `Available: ${avail(+a.dataset.i)}`; });
+  });
+}
+render();
+
+// chrome.runtime shim so content.js can be driven from the page.
+window.chrome = { runtime: { onMessage: { addListener(fn) { window.__listener = fn; }, removeListener() {} } } };
+window.fillTest = (enquiry) => new Promise((res) => window.__listener({ type: "FILL_FORM", enquiry }, {}, res));
+window.formState = () => ({ items: JSON.parse(JSON.stringify(items)), boxes: JSON.parse(JSON.stringify(boxes)) });
+</script>
+<script src="/extension/content.js"></script>
+</body>
+</html>

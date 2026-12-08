@@ -106,6 +106,25 @@ def _parse_csv(path: Path) -> ExtractedSourcePart:
     )
 
 
+# Gemini accepts inline request data up to ~20 MB; larger scans fall back to OCR text.
+_MAX_INLINE_PDF_BYTES = 18 * 1024 * 1024
+
+
+def _is_photo_page(page: object) -> bool:
+    """True when one image covers (almost) the whole page, i.e. a scanned/photographed page."""
+    try:
+        area = float(page.width) * float(page.height)
+        if area <= 0:
+            return False
+        largest = max(
+            ((im["x1"] - im["x0"]) * (im["bottom"] - im["top"]) for im in page.images),
+            default=0.0,
+        )
+        return largest / area >= 0.85
+    except Exception:
+        return False
+
+
 def _parse_pdf(path: Path) -> ExtractedSourcePart:
     try:
         raw_bytes = path.read_bytes()
@@ -114,19 +133,34 @@ def _parse_pdf(path: Path) -> ExtractedSourcePart:
                 f"File '{path.name}' is not a valid PDF document. Please upload a clearer PDF."
             )
         pages_text: list[str] = []
+        photo_pages = 0
         with pdfplumber.open(path) as pdf:
             if len(pdf.pages) == 0:
                 raise ExtractionError(f"PDF '{path.name}' has 0 pages.")
             for idx, page in enumerate(pdf.pages, start=1):
+                if _is_photo_page(page):
+                    photo_pages += 1
                 txt = (page.extract_text() or "").strip()
                 if txt:
                     pages_text.append(f"--- {path.name}:page {idx} ---\n{txt}")
+            all_photo_pages = photo_pages == len(pdf.pages)
     except ExtractionError:
         raise
     except Exception as exc:
         raise ExtractionError(
             f"Could not open PDF '{path.name}': {exc}. Please upload an uncorrupted PDF."
         ) from exc
+
+    # Phone scans (Adobe Scan, CamScanner, ...) are page photos with a hidden OCR
+    # text layer. That OCR text loses table columns and ditto marks ("), so send
+    # the PDF itself to the vision model, which reads the real layout.
+    if all_photo_pages and len(raw_bytes) <= _MAX_INLINE_PDF_BYTES:
+        return ExtractedSourcePart(
+            filename=path.name,
+            kind="binary",
+            raw_bytes=raw_bytes,
+            mime_type="application/pdf",
+        )
 
     total_chars = sum(len(p) for p in pages_text)
     if total_chars >= 40:

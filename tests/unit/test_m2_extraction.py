@@ -358,3 +358,33 @@ def test_request_config_has_low_thinking_and_no_temperature(monkeypatch: pytest.
     assert cfg.temperature is None
     assert cfg.thinking_config.thinking_level == types.ThinkingLevel.LOW
     assert cfg.response_mime_type == "application/json"
+
+
+def test_phone_scan_pdf_with_ocr_layer_goes_to_vision(tmp_path: Path) -> None:
+    """Adobe Scan style: full-page photo + hidden OCR text must be sent as a PDF, not OCR text."""
+    from enquiry_agent.extraction.parsers import parse_input_file
+
+    photo = tmp_path / "page.png"
+    img = Image.new("RGB", (850, 1100), "white")
+    ImageDraw.Draw(img).text((50, 50), 'BOX-NO 1  Photo Frame  1 Pcs\n"  Bed-Sheet 2 Pcs', fill="black")
+    img.save(photo)
+
+    scan = tmp_path / "scan.pdf"
+    c = canvas.Canvas(str(scan), pagesize=letter)
+    w, h = letter
+    c.drawImage(str(photo), 0, 0, width=w, height=h)
+    c.setFillColorRGB(1, 1, 1)
+    c.drawString(60, h - 60, "S.No. BOX NO Item Description QTY UNIT REMARKS Photo Frame Bed-Sheet")
+    c.showPage()
+    c.save()
+
+    part = parse_input_file(scan)
+    assert part.kind == "binary"
+    assert part.mime_type == "application/pdf"
+
+    typed = tmp_path / "typed.pdf"
+    c = canvas.Canvas(str(typed), pagesize=letter)
+    c.drawString(60, 700, "INVOICE  Sender: DANFE LOGISTICS  Receiver: CHRISTIAN DUPER  Item: Scarf 10 pcs")
+    c.showPage()
+    c.save()
+    assert parse_input_file(typed).kind == "text"

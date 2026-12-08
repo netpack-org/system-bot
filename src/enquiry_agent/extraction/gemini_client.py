@@ -44,6 +44,10 @@ STRICT RULES:
    - confidence: float 0.0 to 1.0
    - status: "extracted" or "inferred"
 11. If the image or scanned document is completely unreadable/illegible, set unreadable=true and unreadable_reason explaining why.
+12. Packing lists: a ditto mark (", '', ″, 〃 or "do") in a cell means "same as the row above". In a BOX NO column, every item belongs to the most recent box number written above it, until a new box number appears.
+13. Box weight and size are often in a REMARKS column, e.g. "Box:A 22kg(60*45*40)" means weight_kg=22, length=60, breadth=45, height=40 (cm). Use the document's TOTAL GROSS WEIGHT / NUMBER OF PIECES only to cross-check, not to invent per-box values.
+14. If both an INVOICE and a PACKING LIST for the same shipment are provided: take item descriptions, quantities and unit values from the invoice, and box assignments plus box sizes/weights from the packing list. Match packing-list rows to invoice items by description and order. If an item's quantity differs between the two documents, keep the invoice quantity, put the packing-list quantity in that box's items, and add a warning naming the item and both quantities.
+15. Each box's items[].quantity must be > 0 and refer to an existing item ref; the quantities of an item across all boxes should add up to its total quantity.
 """
 
 

@@ -13,6 +13,12 @@ def index() -> FileResponse:
     return FileResponse(MOCK_DIR / "index.html")
 
 
+@app.get("/real-boxes")
+def real_boxes() -> FileResponse:
+    """Replica of the real portal's item/box markup, for content.js box-filling tests."""
+    return FileResponse(MOCK_DIR / "real_boxes.html")
+
+
 @app.get("/mock.js")
 def mock_js() -> FileResponse:
     return FileResponse(MOCK_DIR / "mock.js", media_type="application/javascript")
