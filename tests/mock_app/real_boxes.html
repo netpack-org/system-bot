@@ -66,6 +66,8 @@ nob.addEventListener("input", () => {
 
 const assigned = (i) => boxes.reduce((s, bx) => s + (bx.sel[i] || 0), 0);
 const avail = (i) => items[i].quantity - assigned(i);
+// Real portal: "Available" ignores the box being edited.
+const availFor = (bx, i) => avail(i) + (bx.sel[i] || 0);
 const vol = (bx) => (bx.l * bx.b * bx.h) / 5000;
 const cw = (bx) => Math.max(bx.w, vol(bx));
 
@@ -113,8 +115,12 @@ function render() {
         if (!it.description) return;
         const on = bx.sel[i] != null;
         const row = el(`<div class="hover:bg-muted cursor-pointer"><div><button type="button" role="checkbox" aria-checked="${on}" data-state="${on ? "checked" : "unchecked"}"></button><input aria-hidden="true" tabindex="-1" type="checkbox"></div>
-          <div class="flex-1"><div class="text-sm">${it.description}</div><div class="text-xs">Available: ${avail(i)}</div></div></div>`);
-        row.onclick = () => { if (on) delete bx.sel[i]; else bx.sel[i] = 1; render(); };
+          <div class="flex-1"><div class="text-sm">${it.description}</div><div class="text-xs">Available: ${availFor(bx, i)}</div></div></div>`);
+        const toggle = () => { if (bx.sel[i] != null) delete bx.sel[i]; else bx.sel[i] = 1; };
+        // Like the real portal: the row AND the checkbox both toggle, so a checkbox click
+        // toggles twice (no change). Only a click on the name/row selects.
+        row.querySelector("[role=checkbox]").addEventListener("click", toggle);
+        row.addEventListener("click", () => { toggle(); render(); });
         list.appendChild(row);
       });
     }
@@ -135,7 +141,7 @@ function render() {
         list.appendChild(row);
       });
     }
-    list.querySelectorAll(".avl").forEach((a) => { a.textContent = `Available: ${avail(+a.dataset.i)}`; });
+    list.querySelectorAll(".avl").forEach((a) => { a.textContent = `Available: ${availFor(bx, +a.dataset.i)}`; });
   });
 }
 render();

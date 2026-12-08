@@ -215,13 +215,15 @@
   }
 
   // Ensures the latest content.js is loaded (older injected copies don't know tracking messages).
+  const injectedTrackingTabs = new Set();
+
   async function sendTracking(payload) {
     const tab = await getTargetTab();
     if (!tab?.id) throw new Error("No portal tab found.");
-    let ping;
-    try { ping = await chrome.tabs.sendMessage(tab.id, { type: "TRACKING_CHECK_PAGE" }); } catch { ping = undefined; }
-    if (!ping) {
+    // Always load this popup's content.js once per tab, so an older copy can't answer.
+    if (!injectedTrackingTabs.has(tab.id)) {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+      injectedTrackingTabs.add(tab.id);
     }
     return chrome.tabs.sendMessage(tab.id, payload);
   }

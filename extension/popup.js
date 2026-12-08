@@ -127,9 +127,17 @@
     return tabs[0];
   }
 
+  // Tabs that already got this popup's copy of content.js. An older copy left in the tab
+  // (from before an update) would otherwise keep answering with outdated logic.
+  const injectedTabs = new Set();
+
   async function sendToTab(payload) {
     const tab = await getTargetTab();
     if (!tab?.id) throw new Error("No active portal browser tab found.");
+    if (!injectedTabs.has(tab.id)) {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+      injectedTabs.add(tab.id);
+    }
     try {
       return await chrome.tabs.sendMessage(tab.id, payload);
     } catch {
@@ -395,10 +403,22 @@
     }
   }
 
+  // Pasted tokens often carry a "Bearer " prefix, quotes, line breaks or invisible characters.
+  function cleanToken(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/^bearer\s+/i, "")
+      // Tokens are printable ASCII: drop spaces, line breaks and invisible characters.
+      .replace(/[^\x21-\x7E]/g, "")
+      .replace(/^["']|["']$/g, "");
+  }
+
   async function testHealth() {
     try {
       const h = await apiFetch("/api/health", {}, 8000);
-      $("apiStatus").textContent = `${h.gemini_model} ✓`;
+      // token_ok is missing on older API deployments; treat that as "unknown", not wrong.
+      $("apiStatus").textContent =
+        h.token_ok === false ? `${h.gemini_model} - token wrong ✗` : `${h.gemini_model} ✓`;
       return h;
     } catch (err) {
       $("apiStatus").textContent = "API unreachable";
@@ -412,10 +432,17 @@
     setBtnLoading("saveSettingsBtn", true, "Testing...");
     try {
       config.apiUrl = $("apiUrlInput").value.trim().replace(/\/+$/, "");
-      config.apiToken = $("apiTokenInput").value.trim();
+      config.apiToken = cleanToken($("apiTokenInput").value);
+      $("apiTokenInput").value = config.apiToken;
       await chrome.storage.local.set({ config });
       const h = await testHealth();
-      if (h) {
+      if (h && h.token_ok === false) {
+        showAlert(
+          config.apiToken
+            ? "Saved, but the API rejected this token. Copy API_AUTH_TOKEN from Vercel again (Settings -> Environment Variables)."
+            : "Saved, but this API needs a token. Paste API_AUTH_TOKEN from Vercel."
+        );
+      } else if (h) {
         $("settingsPanel").classList.add("hidden");
         showAlert(`Settings saved! Connected to ${h.gemini_model}.`, "ok");
       } else {

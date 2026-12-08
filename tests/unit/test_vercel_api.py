@@ -81,3 +81,26 @@ def test_vercel_stateless_extract_answer_validate_and_auth(monkeypatch) -> None:
     ans_data = ans.json()
     assert ans_data["status"] == "READY"
     assert ans_data["strict_enquiry"]["receiver"]["address_line_2"] == "-"
+
+
+def test_health_reports_whether_token_is_accepted() -> None:
+    settings = Settings(GEMINI_API_KEY="k", API_AUTH_TOKEN="secret-staff-token")
+    client = TestClient(create_vercel_app(settings=settings, extractor=ReplayUC4Extractor()))
+
+    assert client.get("/api/health").json()["token_ok"] is False
+    bad = {"Authorization": "Bearer wrong"}
+    assert client.get("/api/health", headers=bad).json()["token_ok"] is False
+    good = {"Authorization": "Bearer secret-staff-token"}
+    assert client.get("/api/health", headers=good).json()["token_ok"] is True
+
+    missing = client.post("/api/validate", json={})
+    assert missing.status_code == 401
+    assert "Missing API token" in missing.json()["detail"]
+    rejected = client.post("/api/validate", headers=bad, json={})
+    assert rejected.status_code == 401
+    assert "rejected" in rejected.json()["detail"]
+
+
+def test_health_token_ok_when_auth_disabled() -> None:
+    client = TestClient(create_vercel_app(settings=Settings(GEMINI_API_KEY="k", API_AUTH_TOKEN=""), extractor=ReplayUC4Extractor()))
+    assert client.get("/api/health").json()["token_ok"] is True

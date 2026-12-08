@@ -639,8 +639,27 @@
                   continue;
                 }
                 if (!isChecked(hit.cb)) {
-                  triggerClick(hit.cb);
-                  await waitFor(() => isChecked(hit.cb) || !hit.cb.isConnected, 800, 40);
+                  // Real portal: the ROW has the onClick and the checkbox toggles too, so clicking
+                  // the checkbox toggles twice (= no change). Click the item's name instead, and
+                  // fall back to the checkbox only if that did nothing.
+                  // The list may re-render after a click, so count ticked rows that match
+                  // this item instead of trusting the (possibly replaced) element.
+                  const matches = (r) =>
+                    new RegExp(`\\b${label}\\b`).test(r.row.textContent) || rowDesc(r.row) === descOf(x.iNum);
+                  const tickedCount = () => {
+                    const p = findPopover();
+                    return p ? checkboxRows(p).filter((r) => matches(r) && isChecked(r.cb)).length : 0;
+                  };
+                  const before = tickedCount();
+                  const nowChecked = () => (hit.cb.isConnected && isChecked(hit.cb)) || tickedCount() > before;
+                  (hit.row.querySelector(".text-sm") || hit.row).click();
+                  if (!(await waitFor(nowChecked, 600, 40))) {
+                    hit.cb.click();
+                    await waitFor(nowChecked, 600, 40);
+                  }
+                  if (!nowChecked()) {
+                    warnings.push(`Box ${b + 1}: could not tick item ${x.iNum} ("${items[x.iNum - 1]?.description || ""}") - tick it in the tab.`);
+                  }
                 }
               }
               if (findPopover()) triggerClick(selectItemsBtn);
@@ -680,16 +699,24 @@
       }
     }
 
-    // "Available: N" per item must be 0 when every unit is packed in a box.
-    const availNums = Array.from(modalRoot.querySelectorAll("*"))
-      // Not filtered by visibility: these labels live in the (closed) Select Items popover.
-      .filter((el) => el.childElementCount === 0)
-      .map((el) => el.textContent.trim().match(/^available\s*:?\s*(-?\d+(?:\.\d+)?)$/i))
-      .filter(Boolean)
-      .map((m) => parseFloat(m[1]));
-    availableZero = availNums.length > 0 && availNums.every((n) => n === 0);
-    if (availNums.length > 0 && !availableZero) {
-      warnings.push("Some item quantities are not fully assigned to boxes (Available is not 0).");
+    // Every unit of every item must be packed in some box. Computed from the enquiry itself:
+    // the real portal's "Available: N" label does not count the box being edited.
+    if (boxes.length > 0 && items.length > 0) {
+      const packed = {};
+      boxes.forEach((bx) => (bx.items || []).forEach((bi) => {
+        packed[bi.item_ref] = (packed[bi.item_ref] || 0) + (Number(bi.quantity) || 0);
+      }));
+      const off = items
+        .map((it, i) => ({ n: i + 1, d: it.description, want: Number(it.quantity) || 0, got: packed[it.ref] || 0 }))
+        .filter((x) => x.want !== x.got);
+      availableZero = off.length === 0;
+      if (off.length) {
+        warnings.push(
+          "Box quantities don't add up: " +
+            off.map((x) => `item ${x.n} "${x.d || ""}" ${x.got}/${x.want}`).join(", ") +
+            " - fix them in the tab."
+        );
+      }
     }
 
     const grandTotal = readGrandTotal(modalRoot);

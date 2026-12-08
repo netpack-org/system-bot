@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -90,12 +91,22 @@ def create_vercel_app(
         allow_headers=["*"],
     )
 
-    def verify_token(authorization: str | None = Header(default=None)) -> None:
+    def token_ok(authorization: str | None) -> bool:
         expected = cfg.api_auth_token.strip()
         if not expected:
-            return
-        if not authorization or authorization.strip() != f"Bearer {expected}":
-            raise HTTPException(status_code=401, detail="Invalid or missing API token.")
+            return True
+        return bool(authorization) and hmac.compare_digest(
+            authorization.strip().encode(), f"Bearer {expected}".encode()
+        )
+
+    def verify_token(authorization: str | None = Header(default=None)) -> None:
+        if not token_ok(authorization):
+            detail = (
+                "Missing API token: open Settings in the extension and paste API_AUTH_TOKEN from Vercel."
+                if not authorization
+                else "API token rejected: the token in the extension's Settings doesn't match API_AUTH_TOKEN on Vercel."
+            )
+            raise HTTPException(status_code=401, detail=detail)
 
     def get_extractor() -> LLMExtractor:
         if extractor is not None:
@@ -112,7 +123,7 @@ def create_vercel_app(
     @app.get("/")
     @app.get("/health")
     @app.get("/api/health")
-    def health() -> dict[str, Any]:
+    def health(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         return {
             "status": "ok",
             "mode": "vercel-stateless",
@@ -120,6 +131,8 @@ def create_vercel_app(
             "gemini_vision_model": cfg.gemini_vision_model,
             "gemini_thinking_level": cfg.gemini_thinking_level,
             "auth_required": bool(cfg.api_auth_token.strip()),
+            # Lets the extension's Settings check the token without running an extraction.
+            "token_ok": token_ok(authorization),
         }
 
     @app.post("/api/extract", dependencies=[Depends(verify_token)])
