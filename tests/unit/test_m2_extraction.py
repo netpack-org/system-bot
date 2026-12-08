@@ -276,3 +276,85 @@ def test_payload_to_draft_strips_currency_and_units() -> None:
     assert draft.boxes[0].length == Decimal("40")
     assert draft.boxes[0].weight_kg == Decimal("5.5")
     assert draft.source_grand_total == Decimal("1250.00")
+
+
+def _routing_extractor(monkeypatch: pytest.MonkeyPatch, fail: set[str] | None = None):
+    from enquiry_agent.extraction.parsers import ExtractedSourcePart
+
+    monkeypatch.setattr("enquiry_agent.extraction.gemini_client.time.sleep", lambda _: None)
+    extractor = GeminiExtractor(
+        api_key="fake-key",
+        model="gemini-3.5-flash-lite",
+        vision_model="gemini-3.8-flash",
+        thinking_level="low",
+    )
+    called: list[str] = []
+
+    class FakeResponse:
+        text = GeminiExtractionPayload(sender={"customer_name": "DANFE LOGISTICS"}).model_dump_json()
+
+    def fake_call(model_name: str, contents: list) -> FakeResponse:
+        called.append(model_name)
+        if fail and model_name in fail:
+            raise RuntimeError("503 UNAVAILABLE")
+        return FakeResponse()
+
+    monkeypatch.setattr(extractor, "_call_model", fake_call)
+    text_part = ExtractedSourcePart(filename="list.xlsx", kind="text", text_content="Sender: DANFE")
+    image_part = ExtractedSourcePart(filename="inv.png", kind="binary", raw_bytes=b"x", mime_type="image/png")
+    return extractor, called, text_part, image_part
+
+
+def test_text_inputs_use_fast_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    extractor, called, text_part, _ = _routing_extractor(monkeypatch)
+    extractor.extract([text_part])
+    assert called == ["gemini-3.5-flash-lite"]
+
+
+def test_photos_and_scans_use_vision_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    extractor, called, text_part, image_part = _routing_extractor(monkeypatch)
+    extractor.extract([text_part, image_part])
+    assert called == ["gemini-3.8-flash"]
+
+
+def test_each_model_falls_back_to_the_other(monkeypatch: pytest.MonkeyPatch) -> None:
+    extractor, called, text_part, image_part = _routing_extractor(
+        monkeypatch, fail={"gemini-3.5-flash-lite"}
+    )
+    extractor.extract([text_part])
+    assert called == ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
+
+    extractor, called, _, image_part = _routing_extractor(monkeypatch, fail={"gemini-3.8-flash"})
+    extractor.extract([image_part])
+    assert called == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+
+
+def test_thinking_level_config() -> None:
+    from google.genai import types
+
+    ext = GeminiExtractor(api_key="fake-key", thinking_level="minimal")
+    assert ext._thinking_config("gemini-3.5-flash-lite").thinking_level == types.ThinkingLevel.MINIMAL
+    # Gemini 3.8 Flash rejects "minimal", so it is raised to "low"
+    assert ext._thinking_config("gemini-3.8-flash").thinking_level == types.ThinkingLevel.LOW
+    assert GeminiExtractor(api_key="fake-key", thinking_level="")._thinking_config("gemini-3.8-flash") is None
+    with pytest.raises(ExtractionError, match="GEMINI_THINKING_LEVEL"):
+        GeminiExtractor(api_key="fake-key", thinking_level="turbo")._thinking_config("gemini-3.8-flash")
+
+
+def test_request_config_has_low_thinking_and_no_temperature(monkeypatch: pytest.MonkeyPatch) -> None:
+    from google.genai import types
+
+    ext = GeminiExtractor(api_key="fake-key", thinking_level="low")
+    captured = {}
+
+    def fake_generate(model, contents, config):
+        captured["model"] = model
+        captured["config"] = config
+        return None
+
+    monkeypatch.setattr(ext.client.models, "generate_content", fake_generate)
+    ext._call_model("gemini-3.8-flash", ["hello"])
+    cfg = captured["config"]
+    assert cfg.temperature is None
+    assert cfg.thinking_config.thinking_level == types.ThinkingLevel.LOW
+    assert cfg.response_mime_type == "application/json"

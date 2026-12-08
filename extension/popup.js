@@ -52,7 +52,7 @@
       return data;
     } catch (err) {
       if (err.name === "AbortError") {
-        throw new Error("Request timed out. Try switching GEMINI_MODEL to gemini-3.8-flash in Vercel.");
+        throw new Error("Request timed out. Check GEMINI_MODEL / GEMINI_THINKING_LEVEL in Vercel, or retry.");
       }
       throw err;
     } finally {
@@ -308,6 +308,10 @@
     return copy;
   }
 
+  function escapeHtml(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
   function renderReview() {
     const card = $("reviewCard");
     if (!["AWAITING_APPROVAL", "SUBMITTED", "SUBMIT_FAILED"].includes(state.status)) {
@@ -323,6 +327,7 @@
       <div><strong>Grand Total:</strong> ${state.draft?.currency || "USD"} ${rb.grandTotal || "-"} | <strong>Available = 0:</strong> ${rb.availableZero ? "YES" : "NO"}</div>
       <div><strong>Chargeable Weight:</strong> ${rb.cwSummary || "-"}</div>
       ${boxesHtml}
+      ${(rb.warnings || []).map((w) => `<div class="addr-warn">⚠ ${escapeHtml(w)}</div>`).join("")}
       ${rb.submitMessage ? `<div style="margin-top:4px;"><strong>Outcome:</strong> ${rb.submitMessage}</div>` : ""}
     `;
     $("screenshotWrap").innerHTML = state.screenshotDataUrl
@@ -691,8 +696,12 @@
         return;
       }
 
-      state.readback = res.readback;
-      showAlert("Form filled! Review the tab and click Approve & Submit when ready.", "ok");
+      state.readback = { ...(res.readback || {}), warnings: res.warnings || [] };
+      if (res.warnings?.length) {
+        showAlert(`Form filled with ${res.warnings.length} problem(s) - fix them in the tab before submitting: ${res.warnings.join(" · ")}`, "warn");
+      } else {
+        showAlert("Form filled! Review the tab and click Approve & Submit when ready.", "ok");
+      }
       try {
         const tab = await getTargetTab();
         state.screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });

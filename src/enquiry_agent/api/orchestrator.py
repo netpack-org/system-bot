@@ -61,6 +61,8 @@ class AgentOrchestrator:
             api_key=self.settings.gemini_api_key,
             model=self.settings.gemini_model,
             fallback_models=fallbacks,
+            vision_model=self.settings.gemini_vision_model,
+            thinking_level=self.settings.gemini_thinking_level,
         )
 
     def create_session(self, dry_run: bool | None = None) -> SessionRecord:

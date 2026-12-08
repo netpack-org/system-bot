@@ -22,6 +22,10 @@ from enquiry_agent.models.schema import (
     ProvenanceStatus,
 )
 
+# Fast model for text, Excel/CSV and typed PDFs; stronger model for photos and scans.
+DEFAULT_TEXT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_VISION_MODEL = "gemini-3.8-flash"
+
 EXTRACTION_SYSTEM_PROMPT = """You are a precise shipping-data extraction assistant for an international courier 'Created Enquiry' form.
 
 STRICT RULES:
@@ -34,12 +38,12 @@ STRICT RULES:
 7. Extract printed line totals (source_line_total) and printed grand total (source_grand_total) as plain numbers WITHOUT currency symbols (e.g. "2.00" not "2$"), without altering quantity or unit_value so the validator can detect discrepancies.
 8. Return all numeric fields (quantity, unit_value, source_line_total, length, breadth, height, weight_kg) as plain numbers without currency symbols or units.
 9. Detect dimension_unit ("cm", "inch", or "unknown") and weight_unit ("kg", "lb", or "unknown"). Set units_confirmed=true ONLY if cm and kg are explicit; otherwise set units_confirmed=false and DO NOT convert values silently.
-9. For every populated field path (e.g. "sender.customer_name", "receiver.state", "items[0].description", "boxes[0].weight_kg"), emit a ProvenanceEntry with:
+10. provenance_entries: list ONLY the fields you are unsure about. Add a ProvenanceEntry for a field path (e.g. "sender.customer_name", "receiver.state", "items[0].description", "boxes[0].weight_kg") only when its confidence is below 0.8 (handwriting, blur, ambiguous wording) or its status is "inferred". Do NOT list fields you read clearly, and do NOT list missing fields (leave them null). Each entry has:
    - path: exact schema path
    - source: "<filename>:<page or cell>" or "operator_text"
-   - confidence: float 0.0 to 1.0 (use < 0.8 for handwriting, blur, or uncertain fields)
-   - status: "extracted", "inferred", or "missing"
-10. If the image or scanned document is completely unreadable/illegible, set unreadable=true and unreadable_reason explaining why.
+   - confidence: float 0.0 to 1.0
+   - status: "extracted" or "inferred"
+11. If the image or scanned document is completely unreadable/illegible, set unreadable=true and unreadable_reason explaining why.
 """
 
 
@@ -155,8 +159,10 @@ class GeminiExtractor:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-3.8-flash",
+        model: str = DEFAULT_TEXT_MODEL,
         fallback_models: list[str] | None = None,
+        vision_model: str | None = None,
+        thinking_level: str = "low",
     ) -> None:
         if not api_key or api_key == "your-gemini-api-key-here":
             raise ExtractionError(
@@ -164,15 +170,39 @@ class GeminiExtractor:
             )
         self.client = genai.Client(api_key=api_key)
         self.model = model
+        self.vision_model = (vision_model or "").strip() or None
         self.fallback_models = fallback_models or []
+        self.thinking_level = (thinking_level or "").strip().lower()
 
-    def _candidate_models(self) -> list[str]:
+    def _candidate_models(self, has_binary: bool = False) -> list[str]:
+        """Primary model first (vision model for photos/scans), then fallbacks, then the other model."""
+        if has_binary and self.vision_model:
+            ordered = [self.vision_model, *self.fallback_models, self.model]
+        else:
+            ordered = [self.model, *self.fallback_models]
+            if self.vision_model:
+                ordered.append(self.vision_model)
         seen: list[str] = []
-        for m in [self.model, *self.fallback_models]:
+        for m in ordered:
             clean = m.strip()
             if clean and clean not in seen:
                 seen.append(clean)
         return seen
+
+    def _thinking_config(self, model_name: str) -> types.ThinkingConfig | None:
+        """Low thinking keeps answers fast. Empty setting = model default."""
+        level = self.thinking_level
+        if not level or level in ("default", "none"):
+            return None
+        # Only Flash-Lite accepts "minimal"; Gemini 3.8 Flash rejects it with an error.
+        if level == "minimal" and "flash-lite" not in model_name:
+            level = "low"
+        if level not in ("minimal", "low", "medium", "high"):
+            # The SDK only warns on unknown values, then every request fails at Google.
+            raise ExtractionError(
+                f"Invalid GEMINI_THINKING_LEVEL '{self.thinking_level}'. Use minimal, low, medium or high."
+            )
+        return types.ThinkingConfig(thinking_level=types.ThinkingLevel(level.upper()))
 
     @staticmethod
     def _is_transient_error(exc: Exception) -> bool:
@@ -198,7 +228,7 @@ class GeminiExtractor:
                 system_instruction=EXTRACTION_SYSTEM_PROMPT,
                 response_mime_type="application/json",
                 response_schema=GeminiExtractionPayload,
-                temperature=0.0,
+                thinking_config=self._thinking_config(model_name),
             ),
         )
 
@@ -226,10 +256,12 @@ class GeminiExtractor:
         if not contents:
             raise ExtractionError("No readable files or text provided for extraction.")
 
+        has_binary = any(part.kind != "text" for part in parts)
+        candidates = self._candidate_models(has_binary=has_binary)
         response = None
         last_exc: Exception | None = None
-        for model_name in self._candidate_models():
-            max_attempts = 2 if model_name == self.model else 1
+        for model_name in candidates:
+            max_attempts = 2 if model_name == candidates[0] else 1
             for attempt in range(max_attempts):
                 try:
                     response = self._call_model(model_name, contents)

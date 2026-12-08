@@ -12,7 +12,10 @@ With Option A, **no staff member needs to install Python or start a local server
    - Vercel automatically detects FastAPI via `main.py`, `pyproject.toml`, and `requirements.txt`.
 3. Add **Environment Variables** in Vercel Project Settings:
    - `GEMINI_API_KEY`: your Google AI Studio key (`AIza...`)
-   - `GEMINI_MODEL`: `gemini-3.8-flash` (or `gemini-4-hydrogen` / `gemini-3.5-flash-lite`)
+   - `GEMINI_MODEL`: `gemini-3.5-flash-lite` (fast model for text, Excel and typed PDFs)
+   - `GEMINI_VISION_MODEL`: `gemini-3.8-flash` (photos, handwriting, scanned PDFs)
+   - `GEMINI_THINKING_LEVEL`: `low` (lower = faster; `minimal` works on Flash-Lite only)
+   - `GEMINI_FALLBACK_MODELS`: leave empty (each model already falls back to the other)
    - `GOOGLE_MAPS_API_KEY`: *(optional)* Google Maps API key (Address Validation API or Geocoding API) to verify receiver addresses and suggest missing state/postcode corrections (falls back to free OpenStreetMap if unset)
    - `API_AUTH_TOKEN`: *(recommended)* generate a random secret string so only your staff extension can call your API
    - `CORS_ORIGINS`: `*`
@@ -33,7 +36,7 @@ With Option A, **no staff member needs to install Python or start a local server
 ## 3. Connect & Use Daily
 
 1. Click the **Enquiry Auto-Fill Agent** extension icon → click **⚙** (Settings).
-2. Enter your **Vercel API URL** and **API Auth Token** → click **Save & Test** (you should see `gemini-3.8-flash ✓`).
+2. Enter your **Vercel API URL** and **API Auth Token** → click **Save & Test** (you should see `gemini-3.5-flash-lite ✓`).
 3. Log into your Enquiries web portal in Chrome/Edge as normal.
 4. Click the extension icon (or click **Pop Out** to keep it open as a floating window beside the portal):
    - Drop the client's Excel/PDF/image or paste WhatsApp/email text.

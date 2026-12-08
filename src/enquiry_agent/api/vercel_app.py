@@ -105,6 +105,8 @@ def create_vercel_app(
             api_key=cfg.gemini_api_key,
             model=cfg.gemini_model,
             fallback_models=fallbacks,
+            vision_model=cfg.gemini_vision_model,
+            thinking_level=cfg.gemini_thinking_level,
         )
 
     @app.get("/")
@@ -115,6 +117,8 @@ def create_vercel_app(
             "status": "ok",
             "mode": "vercel-stateless",
             "gemini_model": cfg.gemini_model,
+            "gemini_vision_model": cfg.gemini_vision_model,
+            "gemini_thinking_level": cfg.gemini_thinking_level,
             "auth_required": bool(cfg.api_auth_token.strip()),
         }
 

@@ -23,6 +23,7 @@
         </label>
         <button id="popOutBtn" class="btn-ghost" type="button" title="Open as floating window">Pop Out</button>
         <button id="settingsBtn" class="btn-ghost" type="button" title="API Settings">⚙</button>
+        <button id="trackingBtn" class="btn-ghost" type="button" title="Bulk insert tracking on the Shipment page">Tracking</button>
         <button id="historyBtn" class="btn-ghost" type="button">History</button>
         <button id="newBtn" class="btn-primary-sm" type="button">+ New</button>
       </div>
@@ -138,7 +139,47 @@
         <pre id="auditPre" class="audit-pre hidden"></pre>
       </section>
     </main>
+    <main id="trackingView" class="workspace hidden">
+      <section class="card">
+        <div class="card-head">
+          <h3>Bulk Tracking Upload</h3>
+          <button id="trackingBackBtn" class="btn-ghost dark" type="button">Back</button>
+        </div>
+        <p class="muted" style="margin:0 0 6px;">
+          Open the portal's <strong>Shipment</strong> page in the tab, then upload an Excel/CSV with columns:
+          HAWB, Receiver Name, Country, Forwarding Company, Forwarding Number.
+          Rows are matched on HAWB + Receiver + Country; shipments that already have a forwarding number are skipped.
+        </p>
+        <div id="trackingDrop" class="drop-zone" tabindex="0">
+          <input id="trackingFileInput" type="file" hidden accept=".xlsx,.xlsm,.csv" />
+          <p>Drop Excel/CSV here or <button id="trackingBrowseBtn" type="button" class="link-btn">browse</button></p>
+          <div id="trackingFileName" class="muted"></div>
+        </div>
+        <div id="trackingAlert" class="alert hidden" style="margin:0 0 6px;"></div>
+        <div id="trackingTableWrap" class="tracking-wrap hidden">
+          <table class="tracking-table">
+            <thead>
+              <tr>
+                <th><input id="trackingSelectAll" type="checkbox" checked title="Select all" /></th>
+                <th>HAWB</th><th>Receiver</th><th>Country</th><th>Forwarding</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="trackingBody"></tbody>
+          </table>
+        </div>
+        <div id="trackingSummary" class="muted" style="margin-top:6px;"></div>
+        <div class="row-between">
+          <button id="trackingReportBtn" class="btn-secondary" type="button" disabled>Download Report</button>
+          <div style="display:flex;gap:6px;">
+            <button id="trackingStopBtn" class="btn-danger hidden" type="button">Stop</button>
+            <button id="trackingApplyBtn" class="btn-primary" type="button" disabled>Update</button>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
   <script src="popup.js"></script>
+  <script src="sheet-reader.js"></script>
+  <script src="tracking.js"></script>
 </body>
 </html>

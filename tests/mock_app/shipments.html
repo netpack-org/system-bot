@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Mock Shipments</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; font-size: 13px; }
+  [role=menu], [role=listbox] { position: absolute; background: #fff; border: 1px solid #999; padding: 4px; z-index: 10; }
+  [role=menuitem], [role=option] { padding: 4px 10px; cursor: pointer; }
+  [role=dialog] { position: fixed; right: 0; top: 0; bottom: 0; width: 380px; background: #fff; border-left: 1px solid #333; padding: 16px; overflow: auto; }
+  .field { margin: 10px 0; } .field label { display: block; font-weight: 600; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>Shipments</h1>
+<p>Here's a list of your recent shipments!</p>
+<input id="filter" placeholder="Filter shipments..." />
+<table id="tbl">
+  <thead><tr><th>Customer Name</th><th>Reciver Name</th><th>Destination</th><th>MAWB</th><th>HAWB</th><th>Forwarding Details</th><th></th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<script>
+  // Mock data mirrors the real portal: HAWB with spaces, N/A placeholders, duplicate receiver names.
+  window.DATA = [
+    { id: 1, customer: "DANFE LOGISTICS", receiver: "RAI BIMALA", dest: "USA", mawb: "N/A", hawb: "6602045", company: "N/A", number: "N/A" },
+    { id: 2, customer: "DANFE LOGISTICS", receiver: "Dammar Bista", dest: "United States", mawb: "N/A", hawb: "5390071", company: "N/A", number: "N/A" },
+    { id: 3, customer: "KUTU", receiver: "CHRISTIAN DUPER", dest: "Switzerland", mawb: "N/A", hawb: "2753280", company: "N/A", number: "N/A" },
+    { id: 4, customer: "KUTU", receiver: "CHRISTIAN DUPER", dest: "Switzerland", mawb: "N/A", hawb: "4538271", company: "DPD", number: "N/A" },
+    { id: 5, customer: "KUTU", receiver: "Ahmad Rady", dest: "USA", mawb: "N/A", hawb: "7037806", company: "UPS", number: "1Z025Y6H0415000426" },
+    { id: 6, customer: "KUTU", receiver: "Sovit Aryal", dest: "Norway", mawb: "N/A", hawb: "5731480", company: "N/A", number: "N/A" },
+    { id: 7, customer: "KUTU", receiver: "Marco Priori", dest: "Italy", mawb: "N/A", hawb: "EUNP 2026 365", company: "N/A", number: "N/A" },
+  ];
+  window.UPDATES = [];
+
+  const tbody = document.querySelector("#tbl tbody");
+  let filterText = "";
+  function render() {
+    tbody.innerHTML = "";
+    const f = filterText.toLowerCase();
+    DATA.filter((d) => !f || JSON.stringify(d).toLowerCase().includes(f)).forEach((d) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${d.customer}</td><td>${d.receiver}</td><td>${d.dest}</td><td>${d.mawb}</td><td>${d.hawb}</td>
+        <td><div>${d.company}</div><div class="muted">${d.number}</div></td>
+        <td><button aria-haspopup="menu" aria-label="Open menu">⋯</button></td>`;
+      tr.querySelector("button").addEventListener("pointerdown", (e) => openMenu(e.target, d));
+      tbody.appendChild(tr);
+    });
+    if (!tbody.children.length) tbody.innerHTML = `<tr><td colspan="7">No results.</td></tr>`;
+  }
+  // Debounced (server-like) filter
+  let ft;
+  document.getElementById("filter").addEventListener("input", (e) => {
+    clearTimeout(ft);
+    ft = setTimeout(() => { filterText = e.target.value; render(); }, 350);
+  });
+
+  function closeAll() { document.querySelectorAll("[role=menu],[role=listbox]").forEach((m) => m.remove()); }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAll(); } });
+
+  function openMenu(btn, d) {
+    closeAll();
+    const m = document.createElement("div");
+    m.setAttribute("role", "menu");
+    m.innerHTML = `<div role="menuitem">View</div><div role="menuitem">Edit</div><div role="menuitem">Delete</div>`;
+    const r = btn.getBoundingClientRect();
+    m.style.left = r.left - 80 + "px"; m.style.top = r.bottom + window.scrollY + "px";
+    m.children[1].addEventListener("click", () => { closeAll(); setTimeout(() => openPanel(d), 200); });
+    document.body.appendChild(m);
+  }
+
+  function makeSelect(container, options, value, onChange, disabled) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "combobox");
+    btn.textContent = value || "Select";
+    btn.disabled = !!disabled;
+    btn.addEventListener("pointerdown", () => {
+      closeAll();
+      const lb = document.createElement("div");
+      lb.setAttribute("role", "listbox");
+      options.forEach((o) => {
+        const opt = document.createElement("div");
+        opt.setAttribute("role", "option");
+        opt.textContent = o;
+        opt.addEventListener("pointerup", () => { btn.textContent = o; closeAll(); onChange(o); });
+        lb.appendChild(opt);
+      });
+      const r = btn.getBoundingClientRect();
+      lb.style.left = r.left + "px"; lb.style.top = r.bottom + "px"; lb.style.position = "fixed";
+      document.body.appendChild(lb);
+    });
+    container.appendChild(btn);
+    return btn;
+  }
+
+  function openPanel(d) {
+    const dlg = document.createElement("div");
+    dlg.setAttribute("role", "dialog");
+    const state = { company: d.company === "N/A" ? "" : d.company, number: d.number === "N/A" ? "" : d.number };
+    dlg.innerHTML = `
+      <h2>Update Shipment</h2><p>Update the shipment details below.</p>
+      <div><div><div>CUSTOMER NAME</div><div>${d.customer}</div></div>
+           <div><div>DESTINATION</div><div>${d.dest}</div></div>
+           <div><div>RECIVER NAME</div><div>${d.receiver}</div></div>
+           <div><div>ORGANIZATION</div><div>${d.customer}</div></div></div>
+      <div class="field"><label>Agent</label><span id="agentSel"></span></div>
+      <div class="field"><label for="hawbIn">HAWB Number</label><input id="hawbIn" placeholder="HAWB number will be auto-generated" /></div>
+      <div class="field"><label>Status</label><span id="statusSel"></span></div>
+      <div class="field"><label>Forwarding Company</label><span id="fcSel"></span></div>
+      <div class="field"><label for="fnIn">Forwarding Number</label><input id="fnIn" placeholder="Enter forwarding number" /></div>
+      <div class="field"><label>Note</label><input placeholder="Enter note" /></div>
+      <div class="field"><label>Service</label><span id="svcSel"></span></div>
+      <button type="button" id="cancelBtn">Cancel</button>
+      <button type="button" id="updateBtn">Update</button>`;
+    document.body.appendChild(dlg);
+    makeSelect(dlg.querySelector("#agentSel"), ["None", "Agent A"], "None", () => {});
+    makeSelect(dlg.querySelector("#statusSel"), ["Shipment Created", "In Transit"], "Shipment Created", () => {});
+    makeSelect(dlg.querySelector("#svcSel"), ["Express"], "Select forwarding company first", () => {}, true);
+    makeSelect(dlg.querySelector("#fcSel"), ["DHL", "DPD", "UPS", "UPS Freight", "Aramex"], state.company, (v) => { state.company = v; });
+    const fn = dlg.querySelector("#fnIn");
+    fn.value = state.number;
+    fn.addEventListener("input", (e) => { state.number = e.target.value; });
+    dlg.querySelector("#cancelBtn").addEventListener("click", () => dlg.remove());
+    dlg.querySelector("#updateBtn").addEventListener("click", () => {
+      setTimeout(() => {
+        d.company = state.company || "N/A";
+        d.number = state.number || "N/A";
+        UPDATES.push({ id: d.id, company: d.company, number: d.number });
+        dlg.remove();
+        render();
+      }, 400);
+    });
+  }
+  render();
+
+  // Stub the extension messaging API so the real content.js can be loaded here.
+  window.chrome = window.chrome || {};
+  window.chrome.runtime = { onMessage: { addListener(fn) { window.__listener = fn; }, removeListener() {} } };
+  window.send = (msg) => new Promise((resolve) => {
+    const r = window.__listener(msg, {}, resolve);
+    if (r !== true) {} // sync responses already resolved
+  });
+</script>
+<script src="../../extension/content.js"></script>
+</body>
+</html>

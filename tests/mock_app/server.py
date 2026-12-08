@@ -16,3 +16,17 @@ def index() -> FileResponse:
 @app.get("/mock.js")
 def mock_js() -> FileResponse:
     return FileResponse(MOCK_DIR / "mock.js", media_type="application/javascript")
+
+
+EXTENSION_DIR = MOCK_DIR.parents[1] / "extension"
+
+
+@app.get("/extension/{name}")
+def extension_file(name: str) -> FileResponse:
+    """Serve the extension's scripts so content.js can be tested against this mock."""
+    target = EXTENSION_DIR / Path(name).name
+    if target.suffix != ".js" or not target.exists():
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404)
+    return FileResponse(target, media_type="application/javascript")
